@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main, redesign-3d]
+  pull_request:
+    branches: [main, redesign-3d]
+
+jobs:
+  backend-quality-and-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Lint with ruff
+        run: ruff check .
+
+      - name: Type check with mypy
+        run: mypy repositories services utils routes
+
+      - name: Set up Node.js & Build Frontend
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build Vite React SPA
+        run: cd frontend && npm ci && npm run build
+
+      - name: Run pytest with coverage threshold (>= 80%)
+        run: pytest -v --cov=. --cov-report=term-missing --cov-fail-under=80
+
+  docker-build:
+    runs-on: ubuntu-latest
+    needs: backend-quality-and-tests
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image
+        run: docker build -t expense-tracker:ci .
