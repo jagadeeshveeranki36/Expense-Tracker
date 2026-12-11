@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block title %}404 Page Not Found — Expense Tracker{% endblock %}
+
+{% block visitor_content %}
+<section class="auth-stage">
+  <div class="auth-glass-card text-center reveal-up">
+    <span class="status-badge badge-accent mb-3">
+      <i class="bi bi-compass" aria-hidden="true"></i> Error 404
+    </span>
+    <h1 class="display-3 fw-bold text-accent-token mb-2">404</h1>
+    <h2 class="h4 fw-bold mb-2">We couldn't find that page</h2>
+    <p class="text-secondary-token mb-4">It may have been moved or typed differently. Let's get you back to your accounts.</p>
+    <a href="{{ url_for('dashboard.index') if current_user.is_authenticated else url_for('dashboard.landing') }}" class="btn btn-accent">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
+      <span>Return Safely</span>
+    </a>
+  </div>
+</section>
+{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+  <div class="glass-card p-5 mx-auto text-center" style="max-width: 520px;">
+    <span class="status-badge badge-accent mb-3">
+      <i class="bi bi-compass" aria-hidden="true"></i> Error 404
+    </span>
+    <h1 class="display-3 fw-bold text-accent-token mb-2">404</h1>
+    <h2 class="h4 fw-bold mb-2">We couldn't find that page</h2>
+    <p class="text-secondary-token mb-4">It may have been moved or typed differently. Let's get you back to your accounts.</p>
+    <a href="{{ url_for('dashboard.index') }}" class="btn btn-accent">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
+      <span>Back to Dashboard</span>
+    </a>
+  </div>
+</div>
+{% endblock %}

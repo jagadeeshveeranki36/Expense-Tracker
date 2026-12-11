@@ -1,0 +1,303 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard — Expense Tracker{% endblock %}
+{% block page_heading %}Your Money, Today{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+  <!-- Header & Quick Action Bar -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 reveal-up">
+    <div>
+      <h1 class="h3 fw-bold mb-1"><span id="time-greeting">Welcome</span>, {{ current_user.username }}</h1>
+      <p class="text-secondary-token mb-0">{{ current_month_label }} &middot; {{ current_user.bank_name }} ({{ current_user.currency }})</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{{ url_for('expense.list_expenses') }}" class="btn btn-outline-control btn-sm">
+        <i class="bi bi-journal-text" aria-hidden="true"></i>
+        <span>Full Ledger</span>
+      </a>
+      <a href="{{ url_for('report.index') }}" class="btn btn-outline-control btn-sm">
+        <i class="bi bi-bar-chart-line" aria-hidden="true"></i>
+        <span>Reports &amp; Budgets</span>
+      </a>
+      <button type="button" class="btn btn-accent btn-sm open-add-expense-modal">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i>
+        <span>Record Expense</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Overspend Alerts Banner -->
+  {% if overspent_categories %}
+    <div class="surface-card p-3 p-md-4 mb-4 reveal-up" role="alert" style="background: var(--danger-tint); border-color: var(--danger-text);">
+      <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
+        <div class="d-flex align-items-start gap-3">
+          <div class="kpi-icon-box tone-danger">
+            <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+          </div>
+          <div>
+            <h2 class="h6 fw-bold text-danger-token mb-1">Monthly Budget Limit Exceeded</h2>
+            <p class="small text-main mb-2">One or more spending categories have crossed their monthly cap in {{ current_user.currency }}:</p>
+            <div class="d-flex flex-wrap gap-2">
+              {% for item in overspent_categories %}
+                <span class="status-badge badge-danger">
+                  <i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i>
+                  <span>{{ item.category }}: {{ current_user.currency_symbol }}{{ "{:,.2f}".format(item.spend) }} / {{ current_user.currency_symbol }}{{ "{:,.2f}".format(item.limit) }}</span>
+                </span>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+        <a href="{{ url_for('report.index') }}" class="btn btn-sm btn-outline-danger-token">Adjust Budgets</a>
+      </div>
+    </div>
+  {% endif %}
+
+  <!-- Bento KPI Grid -->
+  <div class="row g-3 g-lg-4 mb-4">
+    <div class="col-sm-6 col-xl-3 reveal-up">
+      <div class="surface-card kpi-card tilt-3d-surface h-100">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <span class="kpi-label">This Month</span>
+          <div class="kpi-icon-box tone-accent"><i class="bi bi-calendar2-week" aria-hidden="true"></i></div>
+        </div>
+        <div class="kpi-value animate-counter" data-prefix="{{ current_user.currency_symbol }}" data-target="{{ '%.2f'|format(monthly_total) }}">
+          {{ current_user.currency_symbol }}{{ "{:,.2f}".format(monthly_total) }}
+        </div>
+        <div class="mt-2 d-flex flex-wrap align-items-center gap-2">
+          <span class="small text-muted-token">{{ monthly_count }} entries</span>
+          {% if month_delta_pct is not none %}
+            <span class="status-badge {{ 'badge-danger' if month_delta_pct > 0 else 'badge-success' }}">
+              <i class="bi {{ 'bi-arrow-up-right' if month_delta_pct > 0 else 'bi-arrow-down-right' }}" aria-hidden="true"></i>
+              <span>{{ "%+.1f"|format(month_delta_pct) }}% vs last mo</span>
+            </span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3 reveal-up reveal-delay-1">
+      <div class="surface-card kpi-card tilt-3d-surface h-100">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <span class="kpi-label">Daily Pace</span>
+          <div class="kpi-icon-box tone-info"><i class="bi bi-speedometer2" aria-hidden="true"></i></div>
+        </div>
+        <div class="kpi-value animate-counter" data-prefix="{{ current_user.currency_symbol }}" data-target="{{ '%.2f'|format(daily_average) }}">
+          {{ current_user.currency_symbol }}{{ "{:,.2f}".format(daily_average) }}
+        </div>
+        <div class="small text-muted-token mt-2">Roughly what you're spending each day</div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3 reveal-up reveal-delay-2">
+      <div class="surface-card kpi-card tilt-3d-surface h-100">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <span class="kpi-label">Budget Utilization</span>
+          <div class="kpi-icon-box tone-gold"><i class="bi bi-pie-chart" aria-hidden="true"></i></div>
+        </div>
+        <div class="kpi-value num-tabular">{{ "{:.1f}".format(budget_utilization_pct) }}%</div>
+        <div class="small text-muted-token mt-2 num-tabular">
+          {% if total_budget_limit > 0 %}
+            of {{ current_user.currency_symbol }}{{ "{:,.2f}".format(total_budget_limit) }} total cap
+          {% else %}
+            No monthly budgets configured
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3 reveal-up reveal-delay-3">
+      <div class="surface-card kpi-card tilt-3d-surface h-100">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <span class="kpi-label">Lifetime Total</span>
+          <div class="kpi-icon-box tone-warning"><i class="bi bi-safe2" aria-hidden="true"></i></div>
+        </div>
+        <div class="kpi-value animate-counter" data-prefix="{{ current_user.currency_symbol }}" data-target="{{ '%.2f'|format(total_expenses) }}">
+          {{ current_user.currency_symbol }}{{ "{:,.2f}".format(total_expenses) }}
+        </div>
+        <div class="small text-muted-token mt-2">
+          Top category: <strong class="text-main">{{ highest_cat }}</strong>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Bento Content: Category Budgets + Quick Set & Recent Transactions -->
+  <div class="row g-4 mb-4">
+    <!-- Category Budgets Column -->
+    <div class="col-lg-5">
+      <div class="surface-card p-4 h-100">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div>
+            <h2 class="h5 fw-bold mb-0">Category Budgets</h2>
+            <p class="small text-muted-token mb-0">Click edit on any category to update its cap.</p>
+          </div>
+          <span class="status-badge badge-gold">
+            <i class="bi bi-sliders" aria-hidden="true"></i> Monthly
+          </span>
+        </div>
+
+        <div class="d-grid gap-3 mb-4">
+          {% set cat_icons = {
+            'Food': 'bi-cup-hot',
+            'Travel': 'bi-airplane',
+            'Shopping': 'bi-bag',
+            'Bills': 'bi-receipt',
+            'Entertainment': 'bi-film',
+            'Health': 'bi-heart-pulse',
+            'Education': 'bi-book'
+          } %}
+          {% for cat in category_summary %}
+            {% set is_over = cat.limit > 0 and cat.spend > cat.limit %}
+            {% set is_warn = cat.limit > 0 and not is_over and cat.percent >= 80 %}
+            <div class="surface-sunken p-3">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <div class="d-flex align-items-center gap-2">
+                  <i class="bi {{ cat_icons.get(cat.name, 'bi-tag') }} text-accent-token" aria-hidden="true"></i>
+                  <span class="fw-semibold text-main">{{ cat.name }}</span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                  <span class="small ledger-amount text-secondary-token">
+                    {{ current_user.currency_symbol }}{{ "{:,.2f}".format(cat.spend) }}
+                    {% if cat.limit > 0 %} / {{ current_user.currency_symbol }}{{ "{:,.0f}".format(cat.limit) }}{% endif %}
+                  </span>
+                  <button type="button" class="btn btn-sm btn-outline-control quick-budget-edit-btn"
+                          data-category="{{ cat.name }}"
+                          data-limit="{{ '%.2f'|format(cat.limit) if cat.limit > 0 else '' }}"
+                          aria-label="Edit {{ cat.name }} budget">
+                    <i class="bi bi-pencil" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="progress-custom" role="progressbar" aria-valuenow="{{ cat.percent|int }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ cat.name }} budget usage">
+                {% if is_over %}
+                  <div class="progress-bar-custom progress-danger" style="width: 100%;"></div>
+                {% elif is_warn %}
+                  <div class="progress-bar-custom progress-warning" style="width: {{ cat.percent }}%;"></div>
+                {% elif cat.limit > 0 %}
+                  <div class="progress-bar-custom progress-success" style="width: {{ cat.percent }}%;"></div>
+                {% else %}
+                  <div class="progress-bar-custom progress-neutral" style="width: 0%;"></div>
+                {% endif %}
+              </div>
+              {% if is_over %}
+                <div class="small text-danger-token fw-semibold mt-1">
+                  <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                  Over limit by {{ current_user.currency_symbol }}{{ "{:,.2f}".format(cat.spend - cat.limit) }}
+                </div>
+              {% elif cat.limit > 0 %}
+                <div class="small text-muted-token mt-1">{{ current_user.currency_symbol }}{{ "{:,.2f}".format(cat.remaining) }} remaining</div>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+
+        <!-- Inline Quick Budget Set Form -->
+        <form id="dashboard-quick-budget-form" class="surface-sunken p-3">
+          <div class="fw-semibold small text-main mb-2">Quick Set Category Budget ({{ current_user.currency }})</div>
+          <div class="row g-2">
+            <div class="col-6">
+              <label for="quick-budget-category" class="visually-hidden">Category</label>
+              <select id="quick-budget-category" class="form-select form-select-sm">
+                {% for cat in category_summary %}
+                  <option value="{{ cat.name }}">{{ cat.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-4">
+              <label for="quick-budget-limit" class="visually-hidden">Monthly Limit</label>
+              <input id="quick-budget-limit" type="number" step="0.01" min="1" class="form-control form-control-sm" placeholder="Limit">
+            </div>
+            <div class="col-2 d-grid">
+              <button type="submit" class="btn btn-accent btn-sm" aria-label="Save budget">Save</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Recent Transactions + Live Currency Converter Column -->
+    <div class="col-lg-7 d-flex flex-column gap-4">
+      <div class="surface-card p-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div>
+            <h2 class="h5 fw-bold mb-0">Recent Transactions</h2>
+            <p class="small text-muted-token mb-0">Latest 6 entries converted at read time to {{ current_user.currency }}.</p>
+          </div>
+          <a href="{{ url_for('expense.list_expenses') }}" class="btn btn-sm btn-outline-control">View All</a>
+        </div>
+
+        {% if recent_transactions %}
+          <div class="table-responsive">
+            <table class="table-custom">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Category</th>
+                  <th>Description</th>
+                  <th class="text-end">Amount ({{ current_user.currency }})</th>
+                  <th class="text-end">Edit</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for exp in recent_transactions %}
+                  <tr>
+                    <td class="text-muted-token small num-tabular">{{ exp.date.strftime('%Y-%m-%d') }}</td>
+                    <td><span class="status-badge badge-neutral">{{ exp.category }}</span></td>
+                    <td class="text-main">{{ exp.description or 'No description' }}</td>
+                    <td class="text-end ledger-amount fw-semibold">
+                      {{ current_user.currency_symbol }}{{ "{:,.2f}".format(exp.amount_in(current_user.currency, currency_rates)) }}
+                      {% if exp.currency != current_user.currency %}
+                        <div class="small text-muted-token">{{ "{:,.2f}".format(exp.original_amount) }} {{ exp.currency }}</div>
+                      {% endif %}
+                    </td>
+                    <td class="text-end">
+                      <a href="{{ url_for('expense.edit_expense', id=exp.id) }}" class="btn btn-sm btn-outline-control" aria-label="Edit {{ exp.description or exp.category }}">
+                        <i class="bi bi-pencil" aria-hidden="true"></i>
+                      </a>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="empty-state">
+            <div class="empty-state-icon"><i class="bi bi-receipt" aria-hidden="true"></i></div>
+            <h3 class="h6 fw-bold text-main mb-1">Quiet month so far</h3>
+            <p class="small text-muted-token mb-3">Whenever you grab a coffee or pay a bill, hit Add Expense and we'll keep track.</p>
+            <button type="button" class="btn btn-accent btn-sm open-add-expense-modal">
+              <i class="bi bi-plus-lg" aria-hidden="true"></i>
+              <span>Add First Expense</span>
+            </button>
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Multi-Currency Reference Grid -->
+      <div class="surface-card p-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div>
+            <h2 class="h5 fw-bold mb-0">Live Currency Equivalents</h2>
+            <p class="small text-muted-token mb-0">Monthly total ({{ current_user.currency }}) across supported currencies</p>
+          </div>
+          <span class="small text-muted-token">Source: {{ rates_source or 'fallback' }} &middot; {{ rates_updated_at or 'N/A' }}</span>
+        </div>
+
+        <div class="converter-grid">
+          {% for conv in conversions %}
+            <div class="converter-pill">
+              <div class="small fw-bold text-muted-token">{{ conv.code }}</div>
+              <div class="ledger-amount fw-semibold text-main">{{ conv.symbol }}{{ "{:,.2f}".format(conv.amount) }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Action Button (Desktop Quick Add) -->
+  <button type="button" class="fab-btn open-add-expense-modal" aria-label="Quick add expense" title="Record New Expense">
+    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+  </button>
+</div>
+{% endblock %}

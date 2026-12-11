@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+{% block title %}Create Account — Expense Tracker{% endblock %}
+
+{% block visitor_content %}
+<section class="auth-stage">
+  <canvas id="register-scene-canvas" data-scene3d class="auth-canvas-bg" aria-hidden="true"></canvas>
+
+  <div class="auth-split-card reveal-up">
+    <div class="auth-brand-panel">
+      <div>
+        <div class="d-flex align-items-center gap-2 mb-4">
+          <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="" width="36" height="36" class="rounded">
+          <span class="fw-bold fs-5">ExpenseTracker</span>
+        </div>
+        <h1 class="h3 fw-bold mb-3">Money clarity, minus the spreadsheets.</h1>
+        <p class="mb-4" style="opacity: 0.92;">
+          Tell us your everyday currency and account name. We'll take care of live exchange rates, monthly budgets, and clean statements.
+        </p>
+
+        <ul class="list-unstyled d-grid gap-3 mb-0">
+          <li class="d-flex align-items-start gap-2">
+            <i class="bi bi-check-circle-fill mt-1" aria-hidden="true"></i>
+            <span>Automatic currency conversion as you spend</span>
+          </li>
+          <li class="d-flex align-items-start gap-2">
+            <i class="bi bi-check-circle-fill mt-1" aria-hidden="true"></i>
+            <span>Up to 5 personal or travel wallets under one switcher</span>
+          </li>
+          <li class="d-flex align-items-start gap-2">
+            <i class="bi bi-check-circle-fill mt-1" aria-hidden="true"></i>
+            <span>Download your full CSV, Excel, PDF, or JSON data anytime</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="pt-4 mt-4 border-top" style="border-color: rgba(255,255,255,0.22) !important;">
+        <div class="small" style="opacity: 0.9;">Already tracking with us?</div>
+        <a href="{{ url_for('auth.login', add_account=1) if request.args.get('add_account') else url_for('auth.login') }}" class="btn btn-light btn-sm mt-2 fw-semibold">
+          Sign In Instead &rarr;
+        </a>
+      </div>
+    </div>
+
+    <div class="auth-form-panel">
+      <div class="mb-3">
+        <span class="status-badge badge-accent mb-2">
+          <i class="bi bi-person-plus" aria-hidden="true"></i>
+          <span>{{ 'Add Bank Account' if request.args.get('add_account') else 'Get Started' }}</span>
+        </span>
+        <h2 class="h4 fw-bold mb-1">Create your account</h2>
+        <p class="small text-muted-token mb-0">Pick a strong password so only you can access your accounts.</p>
+      </div>
+
+      <form method="POST" action="{{ url_for('auth.register', add_account=1) if request.args.get('add_account') else url_for('auth.register') }}" novalidate>
+        {{ form.hidden_tag() }}
+
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label for="register-username" class="form-label">Username</label>
+            {{ form.username(id="register-username", class="form-control", placeholder="alex_finance", autocomplete="username") }}
+            <div id="username-availability-feedback" class="small mt-1" aria-live="polite"></div>
+            {% for error in form.username.errors %}
+              <div class="small text-danger-token mt-1 fw-medium">{{ error }}</div>
+            {% endfor %}
+          </div>
+
+          <div class="col-md-6">
+            <label for="register-email" class="form-label">Email Address</label>
+            {{ form.email(id="register-email", class="form-control", placeholder="alex@example.com", autocomplete="email") }}
+            <div id="email-availability-feedback" class="small mt-1" aria-live="polite"></div>
+            {% for error in form.email.errors %}
+              <div class="small text-danger-token mt-1 fw-medium">{{ error }}</div>
+            {% endfor %}
+          </div>
+
+          <div class="col-md-6">
+            <label for="register-bank-name" class="form-label">Bank / Account Label</label>
+            {{ form.bank_name(id="register-bank-name", class="form-control", placeholder="Primary Checking") }}
+            {% for error in form.bank_name.errors %}
+              <div class="small text-danger-token mt-1 fw-medium">{{ error }}</div>
+            {% endfor %}
+          </div>
+
+          <div class="col-md-6">
+            <label for="register-currency" class="form-label">Preferred Currency</label>
+            {{ form.currency(id="register-currency", class="form-select") }}
+          </div>
+
+          <div class="col-md-6">
+            <label for="register-password" class="form-label">Password</label>
+            <div class="input-group">
+              {{ form.password(id="register-password", class="form-control", placeholder="Min. 10 characters", autocomplete="new-password") }}
+              <button type="button" class="password-toggle-btn" aria-label="Show password" aria-pressed="false">
+                <i class="bi bi-eye" aria-hidden="true"></i>
+              </button>
+            </div>
+            {% if form.password.errors %}
+              <div class="small text-danger-token mt-1 fw-medium">{{ form.password.errors[0] }}</div>
+            {% endif %}
+          </div>
+
+          <div class="col-md-6">
+            <label for="register-confirm-password" class="form-label">Confirm Password</label>
+            <div class="input-group">
+              {{ form.confirm_password(id="register-confirm-password", class="form-control", placeholder="Repeat password", autocomplete="new-password") }}
+              <button type="button" class="password-toggle-btn" aria-label="Show password" aria-pressed="false">
+                <i class="bi bi-eye" aria-hidden="true"></i>
+              </button>
+            </div>
+            {% for error in form.confirm_password.errors %}
+              <div class="small text-danger-token mt-1 fw-medium">{{ error }}</div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- Live Password Policy & Strength Meter -->
+        <div class="surface-sunken p-3 my-3">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="small fw-semibold text-secondary-token">Password Strength</span>
+            <span id="strength-text" class="small fw-semibold text-main"></span>
+          </div>
+          <div class="strength-track">
+            <div id="strength-bar" class="strength-fill"></div>
+          </div>
+          <ul class="pwd-rule-list" aria-label="Password requirements">
+            <li class="pwd-rule-item" data-rule="length"><i class="bi bi-circle" aria-hidden="true"></i> <span>At least 10 characters</span></li>
+            <li class="pwd-rule-item" data-rule="upper"><i class="bi bi-circle" aria-hidden="true"></i> <span>Uppercase letter (A-Z)</span></li>
+            <li class="pwd-rule-item" data-rule="lower"><i class="bi bi-circle" aria-hidden="true"></i> <span>Lowercase letter (a-z)</span></li>
+            <li class="pwd-rule-item" data-rule="number"><i class="bi bi-circle" aria-hidden="true"></i> <span>Number (0-9)</span></li>
+            <li class="pwd-rule-item" data-rule="symbol"><i class="bi bi-circle" aria-hidden="true"></i> <span>Special symbol (!@#$...)</span></li>
+          </ul>
+        </div>
+
+        <button type="submit" class="btn btn-accent w-100 py-2">
+          <i class="bi bi-person-check" aria-hidden="true"></i>
+          <span>Create Account</span>
+        </button>
+      </form>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block content %}{{ self.visitor_content() }}{% endblock %}

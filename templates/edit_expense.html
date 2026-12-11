@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% block title %}Edit Expense — Expense Tracker{% endblock %}
+{% block page_heading %}Edit Expense{% endblock %}
+
+{% block content %}
+<div class="container py-2" style="max-width: 640px;">
+  <nav aria-label="Breadcrumb" class="mb-3">
+    <a href="{{ url_for('expense.list_expenses') }}" class="small fw-semibold d-inline-flex align-items-center gap-1">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
+      <span>Back to Expenses Ledger</span>
+    </a>
+  </nav>
+
+  <div class="surface-card p-4 p-md-5 reveal-up">
+    <div class="d-flex align-items-center gap-3 mb-4 pb-3 border-bottom">
+      <div class="kpi-icon-box tone-accent">
+        <i class="bi bi-pencil-square" aria-hidden="true"></i>
+      </div>
+      <div>
+        <h1 class="h4 fw-bold mb-0">Edit Transaction</h1>
+        <p class="small text-muted-token mb-0">Updates recompute the canonical USD base rate cleanly.</p>
+      </div>
+    </div>
+
+    <form id="edit-expense-form" method="POST" novalidate>
+      {{ form.hidden_tag() }}
+      <div class="row g-3">
+        <div class="col-md-7">
+          <label for="amount" class="form-label">Amount</label>
+          {{ form.amount(id="amount", class="form-control", step="0.01") }}
+          {% for error in form.amount.errors %}
+            <div class="small text-danger-token mt-1 fw-medium">{{ error }}</div>
+          {% endfor %}
+        </div>
+
+        <div class="col-md-5">
+          <label for="currency" class="form-label">Currency</label>
+          {{ form.currency(id="currency", class="form-select") }}
+        </div>
+
+        <div class="col-12">
+          <div class="live-currency-preview" aria-live="polite"></div>
+        </div>
+
+        <div class="col-md-6">
+          <label for="category" class="form-label">Category</label>
+          {{ form.category(id="category", class="form-select") }}
+        </div>
+
+        <div class="col-md-6">
+          <label for="date" class="form-label">Date</label>
+          {{ form.date(id="date", class="form-control", type="date") }}
+          {% for error in form.date.errors %}
+            <div class="small text-danger-token mt-1 fw-medium">{{ error }}</div>
+          {% endfor %}
+        </div>
+
+        <div class="col-12">
+          <label for="description" class="form-label">Description</label>
+          {{ form.description(id="description", class="form-control", placeholder="Merchant or note") }}
+        </div>
+      </div>
+
+      <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+        <a href="{{ url_for('expense.list_expenses') }}" class="btn btn-outline-control">Cancel</a>
+        <button type="submit" class="btn btn-accent">
+          <i class="bi bi-check2-circle" aria-hidden="true"></i>
+          <span>Update Expense</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

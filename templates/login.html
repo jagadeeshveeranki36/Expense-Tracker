@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+{% block title %}Sign In — Expense Tracker{% endblock %}
+
+{% block visitor_content %}
+<section class="auth-stage">
+  <canvas id="auth-scene-canvas" data-scene3d class="auth-canvas-bg" aria-hidden="true"></canvas>
+
+  <div class="auth-glass-card tilt-3d-surface reveal-up">
+    <div class="text-center mb-4">
+      {% if request.args.get('add_account') %}
+        <span class="status-badge badge-gold mb-2">
+          <i class="bi bi-bank" aria-hidden="true"></i>
+          <span>Add Another Wallet</span>
+        </span>
+      {% else %}
+        <span class="status-badge badge-accent mb-2">
+          <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>
+          <span>Welcome Back</span>
+        </span>
+      {% endif %}
+      <h1 class="h3 fw-bold mb-1">Good to see you again</h1>
+      <p class="text-secondary-token mb-0">
+        {% if request.args.get('add_account') %}
+          Sign in to connect another bank or wallet to your switcher.
+        {% else %}
+          Pick up right where you left off with your spending and budgets.
+        {% endif %}
+      </p>
+    </div>
+
+    <form method="POST" action="{{ url_for('auth.login', add_account=1) if request.args.get('add_account') else url_for('auth.login') }}" novalidate>
+      {{ form.hidden_tag() }}
+
+      <div class="mb-3">
+        <label for="email" class="form-label">Email Address</label>
+        {{ form.email(id="email", class="form-control", placeholder="you@example.com", autocomplete="email") }}
+        {% for error in form.email.errors %}
+          <div class="small text-danger-token mt-1 fw-medium">{{ error }}</div>
+        {% endfor %}
+      </div>
+
+      <div class="mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <label for="password" class="form-label mb-0">Password</label>
+          <a href="{{ url_for('auth.forgot_password') }}" class="small fw-semibold">Forgot password?</a>
+        </div>
+        <div class="input-group">
+          {{ form.password(id="password", class="form-control", placeholder="Enter your password", autocomplete="current-password") }}
+          <button type="button" class="password-toggle-btn" aria-label="Show password" aria-pressed="false">
+            <i class="bi bi-eye" aria-hidden="true"></i>
+          </button>
+        </div>
+        {% for error in form.password.errors %}
+          <div class="small text-danger-token mt-1 fw-medium">{{ error }}</div>
+        {% endfor %}
+      </div>
+
+      <div class="form-check mb-3">
+        {{ form.remember(id="remember", class="form-check-input") }}
+        <label class="form-check-label" for="remember">Keep me signed in on this device</label>
+      </div>
+
+      <button type="submit" class="btn btn-accent w-100 py-2">
+        <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
+        <span>{{ 'Link Account' if request.args.get('add_account') else 'Sign In to Workspace' }}</span>
+      </button>
+    </form>
+
+    <div class="text-center mt-4 pt-3 border-top">
+      <span class="text-secondary-token small">Need a new account?</span>
+      <a href="{{ url_for('auth.register', add_account=1) if request.args.get('add_account') else url_for('auth.register') }}" class="small fw-bold ms-1">Create Account</a>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block content %}{{ self.visitor_content() }}{% endblock %}

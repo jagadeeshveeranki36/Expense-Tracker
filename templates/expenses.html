@@ -1,0 +1,279 @@
+{% extends 'base.html' %}
+{% block title %}Expenses Ledger — Expense Tracker{% endblock %}
+{% block page_heading %}Spending Log{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+  <!-- Header & Exports -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 reveal-up">
+    <div>
+      <h1 class="h3 fw-bold mb-1">Your Spending Log</h1>
+      <p class="text-secondary-token mb-0">Search past purchases, import bank statements, or save a clean copy anytime.</p>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{{ url_for('expense.export_csv', category=selected_category, search=search_query, date_from=date_from, date_to=date_to, min_amount=min_amount, max_amount=max_amount, sort=sort_order) }}" class="btn btn-outline-control btn-sm">
+        <i class="bi bi-filetype-csv" aria-hidden="true"></i>
+        <span>Export CSV</span>
+      </a>
+      <a href="{{ url_for('expense.export_excel', category=selected_category, search=search_query, date_from=date_from, date_to=date_to, min_amount=min_amount, max_amount=max_amount, sort=sort_order) }}" class="btn btn-outline-control btn-sm">
+        <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>
+        <span>Export Excel</span>
+      </a>
+      <a href="{{ url_for('expense.export_pdf', category=selected_category, search=search_query, date_from=date_from, date_to=date_to, min_amount=min_amount, max_amount=max_amount, sort=sort_order) }}" class="btn btn-outline-control btn-sm">
+        <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+        <span>Export PDF</span>
+      </a>
+      <button type="button" class="btn btn-accent btn-sm open-add-expense-modal">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i>
+        <span>Add Expense</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Summary Strip -->
+  <div class="summary-strip mb-4 reveal-up">
+    <div class="summary-metric">
+      <div class="kpi-label">Matching Entries</div>
+      <div class="kpi-value mt-1 num-tabular">{{ filtered_count }}</div>
+    </div>
+    <div class="summary-metric">
+      <div class="kpi-label">Filtered Total ({{ current_user.currency }})</div>
+      <div class="kpi-value mt-1 num-tabular">{{ current_user.currency_symbol }}{{ "{:,.2f}".format(filtered_total) }}</div>
+    </div>
+    <div class="summary-metric">
+      <div class="kpi-label">Average Per Entry</div>
+      <div class="kpi-value mt-1 num-tabular">{{ current_user.currency_symbol }}{{ "{:,.2f}".format(filtered_average) }}</div>
+    </div>
+  </div>
+
+  <!-- CSV Import Error Report (Row + Reason) -->
+  {% if csv_import_errors %}
+    <div class="surface-card p-3 p-md-4 mb-4" role="alert" style="background: var(--warning-tint); border-color: var(--warning-text);">
+      <div class="d-flex align-items-center gap-2 mb-2">
+        <i class="bi bi-exclamation-triangle-fill text-warning-token" aria-hidden="true"></i>
+        <h2 class="h6 fw-bold text-warning-token mb-0">CSV Import Row Report ({{ csv_import_errors|length }} Skipped)</h2>
+      </div>
+      <div class="table-responsive">
+        <table class="table-custom">
+          <thead>
+            <tr>
+              <th>Row</th>
+              <th>Reason</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for err in csv_import_errors %}
+              <tr>
+                <td class="fw-semibold">Row {{ err.row }}</td>
+                <td>{{ err.reason }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+
+  <!-- Filter & CSV Import Cards -->
+  <div class="row g-4 mb-4">
+    <div class="col-lg-8">
+      <form id="ledger-filter-form" method="GET" action="{{ url_for('expense.list_expenses') }}" class="surface-card p-4 h-100">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <h2 class="h6 fw-bold mb-0">Search &amp; Filters</h2>
+          <div class="d-flex flex-wrap gap-1">
+            <button type="button" class="btn btn-sm btn-outline-control date-preset-btn" data-preset="month">This Month</button>
+            <button type="button" class="btn btn-sm btn-outline-control date-preset-btn" data-preset="30d">Last 30d</button>
+            <button type="button" class="btn btn-sm btn-outline-control date-preset-btn" data-preset="year">Year to Date</button>
+          </div>
+        </div>
+
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label for="client-live-search" class="form-label">Search Description (<kbd>/</kbd>)</label>
+            <input id="client-live-search" name="search" type="text" value="{{ search_query }}" class="form-control" placeholder="Coffee, Uber, Rent...">
+          </div>
+          <div class="col-md-4">
+            <label for="category-filter" class="form-label">Category</label>
+            <select id="category-filter" name="category" class="form-select">
+              <option value="">All Categories</option>
+              {% for val, label in categories %}
+                <option value="{{ val }}" {% if selected_category == val %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label for="sort-filter" class="form-label">Sort By</label>
+            <select id="sort-filter" name="sort" class="form-select">
+              <option value="latest" {% if sort_order == 'latest' %}selected{% endif %}>Newest First</option>
+              <option value="oldest" {% if sort_order == 'oldest' %}selected{% endif %}>Oldest First</option>
+              <option value="highest" {% if sort_order == 'highest' %}selected{% endif %}>Highest Amount</option>
+              <option value="lowest" {% if sort_order == 'lowest' %}selected{% endif %}>Lowest Amount</option>
+            </select>
+          </div>
+          <div class="col-sm-6 col-md-3">
+            <label for="date-from-filter" class="form-label">From Date</label>
+            <input id="date-from-filter" name="date_from" type="date" value="{{ date_from }}" class="form-control">
+          </div>
+          <div class="col-sm-6 col-md-3">
+            <label for="date-to-filter" class="form-label">To Date</label>
+            <input id="date-to-filter" name="date_to" type="date" value="{{ date_to }}" class="form-control">
+          </div>
+          <div class="col-sm-6 col-md-3">
+            <label for="min-amount-filter" class="form-label">Min ({{ current_user.currency }})</label>
+            <input id="min-amount-filter" name="min_amount" type="number" step="0.01" value="{{ min_amount }}" class="form-control" placeholder="0.00">
+          </div>
+          <div class="col-sm-6 col-md-3">
+            <label for="max-amount-filter" class="form-label">Max ({{ current_user.currency }})</label>
+            <input id="max-amount-filter" name="max_amount" type="number" step="0.01" value="{{ max_amount }}" class="form-control" placeholder="Any">
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-3 border-top">
+          <div class="d-flex flex-wrap gap-2">
+            {% if selected_category %}<span class="filter-chip">Category: {{ selected_category }}</span>{% endif %}
+            {% if search_query %}<span class="filter-chip">Search: {{ search_query }}</span>{% endif %}
+            {% if date_from or date_to %}<span class="filter-chip">Dates: {{ date_from or '...' }} &rarr; {{ date_to or '...' }}</span>{% endif %}
+          </div>
+          <div class="d-flex gap-2">
+            <a href="{{ url_for('expense.list_expenses') }}" class="btn btn-sm btn-outline-control">Reset</a>
+            <button type="submit" class="btn btn-sm btn-accent">Apply Filters</button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="surface-card p-4 h-100 d-flex flex-column justify-content-between">
+        <div>
+          <h2 class="h6 fw-bold mb-1">Import CSV Statement</h2>
+          <p class="small text-muted-token mb-3">Upload rows formatted with Date, Category, Amount, Currency, Description.</p>
+          <form method="POST" action="{{ url_for('expense.import_csv') }}" enctype="multipart/form-data">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="mb-3">
+              <label for="csv_file" class="form-label">Choose CSV File</label>
+              <input id="csv_file" name="file" type="file" accept=".csv,text/csv" class="form-control" required>
+            </div>
+            <button type="submit" class="btn btn-accent btn-sm w-100">
+              <i class="bi bi-cloud-upload" aria-hidden="true"></i>
+              <span>Upload &amp; Validate CSV</span>
+            </button>
+          </form>
+        </div>
+        <div class="pt-3 mt-3 border-top">
+          <a href="{{ url_for('expense.download_csv_template') }}" class="small fw-semibold d-inline-flex align-items-center gap-1">
+            <i class="bi bi-download" aria-hidden="true"></i>
+            <span>Download Sample CSV Template</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Expenses Ledger Table -->
+  <div class="surface-card overflow-hidden">
+    {% if expenses %}
+      <div class="table-responsive">
+        <table class="table-custom">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Category</th>
+              <th>Description</th>
+              <th class="text-end">Converted ({{ current_user.currency }})</th>
+              <th class="text-end">Original Entry</th>
+              <th class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for exp in expenses %}
+              <tr class="expense-row">
+                <td class="num-tabular text-muted-token small">{{ exp.date.strftime('%Y-%m-%d') }}</td>
+                <td class="expense-cat"><span class="status-badge badge-neutral">{{ exp.category }}</span></td>
+                <td class="expense-desc text-main fw-medium">{{ exp.description or 'No description' }}</td>
+                <td class="text-end ledger-amount fw-bold text-main">
+                  {{ current_user.currency_symbol }}{{ "{:,.2f}".format(exp.amount_in(current_user.currency, currency_rates)) }}
+                </td>
+                <td class="text-end ledger-amount small text-muted-token">
+                  {{ "{:,.2f}".format(exp.original_amount) }} {{ exp.currency }}
+                </td>
+                <td class="text-end">
+                  <div class="d-inline-flex gap-1">
+                    <a href="{{ url_for('expense.edit_expense', id=exp.id) }}" class="btn btn-sm btn-outline-control" aria-label="Edit {{ exp.description or exp.category }}">
+                      <i class="bi bi-pencil" aria-hidden="true"></i>
+                    </a>
+                    <form method="POST" action="{{ url_for('expense.delete_expense', id=exp.id) }}" class="delete-expense-form d-inline" data-item-label="{{ exp.description or exp.category }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button type="submit" class="btn btn-sm btn-outline-danger-token" aria-label="Delete {{ exp.description or exp.category }}">
+                        <i class="bi bi-trash" aria-hidden="true"></i>
+                      </button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if pagination.pages > 1 %}
+        <div class="p-3 d-flex justify-content-between align-items-center border-top">
+          <span class="small text-muted-token">Page {{ pagination.page }} of {{ pagination.pages }}</span>
+          <div class="d-flex gap-2">
+            {% if pagination.has_prev %}
+              <a href="{{ url_for('expense.list_expenses', page=pagination.prev_num, category=selected_category, search=search_query, date_from=date_from, date_to=date_to, min_amount=min_amount, max_amount=max_amount, sort=sort_order) }}" class="btn btn-sm btn-outline-control">Previous</a>
+            {% endif %}
+            {% if pagination.has_next %}
+              <a href="{{ url_for('expense.list_expenses', page=pagination.next_num, category=selected_category, search=search_query, date_from=date_from, date_to=date_to, min_amount=min_amount, max_amount=max_amount, sort=sort_order) }}" class="btn btn-sm btn-outline-control">Next</a>
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
+    {% else %}
+      <div class="empty-state">
+        <div class="empty-state-icon"><i class="bi bi-inbox" aria-hidden="true"></i></div>
+        <h3 class="h6 fw-bold text-main mb-1">Nothing matches those filters</h3>
+        <p class="small text-muted-token mb-3">Try clearing a filter above or log a new expense.</p>
+        <button type="button" class="btn btn-accent btn-sm open-add-expense-modal">
+          <i class="bi bi-plus-lg" aria-hidden="true"></i>
+          <span>Add Expense</span>
+        </button>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+  document.addEventListener('DOMContentLoaded', function () {
+    var fromEl = document.getElementById('date-from-filter');
+    var toEl = document.getElementById('date-to-filter');
+    var form = document.getElementById('ledger-filter-form');
+    if (!fromEl || !toEl || !form) return;
+
+    function fmt(d) {
+      return d.toISOString().slice(0, 10);
+    }
+
+    document.querySelectorAll('.date-preset-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var preset = btn.getAttribute('data-preset');
+        var now = new Date();
+        if (preset === 'month') {
+          fromEl.value = fmt(new Date(now.getFullYear(), now.getMonth(), 1));
+          toEl.value = fmt(now);
+        } else if (preset === '30d') {
+          var start30 = new Date(now.getTime() - 29 * 86400000);
+          fromEl.value = fmt(start30);
+          toEl.value = fmt(now);
+        } else if (preset === 'year') {
+          fromEl.value = fmt(new Date(now.getFullYear(), 0, 1));
+          toEl.value = fmt(now);
+        }
+        form.submit();
+      });
+    });
+  });
+</script>
+{% endblock %}

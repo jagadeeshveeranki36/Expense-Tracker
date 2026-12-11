@@ -1,0 +1,178 @@
+{% extends 'base.html' %}
+{% block title %}Reports &amp; Budgets — Expense Tracker{% endblock %}
+{% block page_heading %}Insights &amp; Budgets{% endblock %}
+
+{% block content %}
+<div id="reports-container" class="container-fluid px-0">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 reveal-up">
+    <div>
+      <h1 class="h3 fw-bold mb-1">Insights &amp; Monthly Budgets</h1>
+      <p class="text-secondary-token mb-0">See where your money goes and set comfortable monthly limits in {{ current_user.currency }}.</p>
+    </div>
+  </div>
+
+  <!-- 4 Summary Stat Cards -->
+  <div class="row g-3 g-lg-4 mb-4">
+    <div class="col-sm-6 col-xl-3">
+      <div class="surface-card kpi-card h-100">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <span class="kpi-label">Monthly Total</span>
+          <div class="kpi-icon-box tone-accent"><i class="bi bi-cash-stack" aria-hidden="true"></i></div>
+        </div>
+        <div id="stat-monthly-total" class="kpi-value">--</div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+      <div class="surface-card kpi-card h-100">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <span class="kpi-label">Daily Average</span>
+          <div class="kpi-icon-box tone-info"><i class="bi bi-graph-up" aria-hidden="true"></i></div>
+        </div>
+        <div id="stat-daily-average" class="kpi-value">--</div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+      <div class="surface-card kpi-card h-100">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <span class="kpi-label">Top Category</span>
+          <div class="kpi-icon-box tone-gold"><i class="bi bi-tag-fill" aria-hidden="true"></i></div>
+        </div>
+        <div id="stat-highest-category" class="kpi-value">--</div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+      <div class="surface-card kpi-card h-100">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <span class="kpi-label">Budget Remaining</span>
+          <div class="kpi-icon-box tone-success"><i class="bi bi-shield-check" aria-hidden="true"></i></div>
+        </div>
+        <div id="stat-budget-remaining" class="kpi-value">--</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Charts Bento Grid -->
+  <div class="row g-4 mb-4">
+    <div class="col-lg-5">
+      <div class="surface-card p-4 h-100">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h2 class="h5 fw-bold mb-0">Spend by Category</h2>
+          <span class="status-badge badge-accent"><i class="bi bi-pie-chart" aria-hidden="true"></i> Patterned</span>
+        </div>
+        <div style="height: 300px; position: relative;">
+          <canvas id="pieCategoryChart" aria-label="Category spending distribution chart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-7">
+      <div class="surface-card p-4 h-100">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h2 class="h5 fw-bold mb-0">Daily Spending Velocity</h2>
+          <span class="status-badge badge-info"><i class="bi bi-activity" aria-hidden="true"></i> Current Month</span>
+        </div>
+        <div style="height: 300px; position: relative;">
+          <canvas id="lineDailyChart" aria-label="Daily spending trend line chart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12">
+      <div class="surface-card p-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h2 class="h5 fw-bold mb-0">6-Month Expenses vs Income</h2>
+          <span class="status-badge badge-gold"><i class="bi bi-bar-chart" aria-hidden="true"></i> Rolling 6 Months</span>
+        </div>
+        <div style="height: 300px; position: relative;">
+          <canvas id="barMonthlyChart" aria-label="6-month expenses and income bar chart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Budgets Creator & List -->
+  <div class="surface-card p-4">
+    <div class="row g-4 align-items-end mb-4 pb-4 border-bottom">
+      <div class="col-lg-5">
+        <h2 class="h5 fw-bold mb-1">Manage Monthly Budgets</h2>
+        <p class="small text-muted-token mb-0">Set or update category limits in {{ current_user.currency }}. Changes reflect immediately in dashboard alerts.</p>
+      </div>
+      <div class="col-lg-7">
+        <form id="budget-api-form" class="row g-2 align-items-end">
+          <div class="col-sm-5">
+            <label for="budget-category" class="form-label">Category</label>
+            <select id="budget-category" class="form-select">
+              {% for cat in finance_categories %}
+                <option value="{{ cat.name }}">{{ cat.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-sm-4">
+            <label for="budget-limit" class="form-label">Monthly Limit ({{ current_user.currency }})</label>
+            <input id="budget-limit" type="number" step="0.01" min="1" class="form-control" placeholder="500.00" required>
+          </div>
+          <div class="col-sm-3 d-grid">
+            <button type="submit" class="btn btn-accent">
+              <i class="bi bi-check2" aria-hidden="true"></i>
+              <span>Set Budget</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="reports-budgets-list" aria-live="polite">
+      <p class="text-muted-token mb-0">Loading monthly budgets...</p>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script defer src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}" nonce="{{ csp_nonce }}"></script>
+<script defer src="{{ url_for('static', filename='js/charts.js') }}" nonce="{{ csp_nonce }}"></script>
+<script nonce="{{ csp_nonce }}">
+  document.addEventListener('DOMContentLoaded', function () {
+    var budgetForm = document.getElementById('budget-api-form');
+    if (!budgetForm) return;
+
+    budgetForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var catEl = document.getElementById('budget-category');
+      var limitEl = document.getElementById('budget-limit');
+      var category = catEl ? catEl.value : '';
+      var limit = parseFloat(limitEl ? limitEl.value : '');
+
+      if (!category || isNaN(limit) || limit <= 0) {
+        if (window.ETApp) window.ETApp.showToast('Please enter a valid positive limit.', 'warning');
+        return;
+      }
+
+      fetch('/api/budgets', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': window.CSRF_TOKEN || ''
+        },
+        body: JSON.stringify({ category: category, limit: limit })
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          if (res.success) {
+            if (window.ETApp) window.ETApp.showToast('Monthly budget saved for ' + category, 'success');
+            if (limitEl) limitEl.value = '';
+            if (window.ETCharts && typeof window.ETCharts.reload === 'function') window.ETCharts.reload();
+          } else {
+            if (window.ETApp) window.ETApp.showToast(res.error || 'Could not save budget.', 'danger');
+          }
+        })
+        .catch(function () {
+          if (window.ETApp) window.ETApp.showToast('Network error saving budget.', 'danger');
+        });
+    });
+  });
+</script>
+{% endblock %}

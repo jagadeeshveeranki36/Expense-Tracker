@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Portrait Avatar 5">
+  <defs>
+    <linearGradient id="bg5" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0E4A2B"/>
+      <stop offset="100%" stop-color="#14663B"/>
+    </linearGradient>
+  </defs>
+  <rect width="100" height="100" rx="24" fill="url(#bg5)"/>
+  <path d="M22,100 C22,74 34,66 50,66 C66,66 78,74 78,100 Z" fill="#E8EEF3"/>
+  <rect x="44" y="54" width="12" height="14" rx="5" fill="#F4C7A1"/>
+  <circle cx="50" cy="42" r="16" fill="#FAD4B4"/>
+  <path d="M33,39 C33,22 67,22 67,39 C62,33 52,32 45,36 C39,34 35,36 33,39 Z" fill="#A0441B"/>
+  <circle cx="44" cy="43" r="1.9" fill="#0B1620"/>
+  <circle cx="56" cy="43" r="1.9" fill="#0B1620"/>
+  <path d="M45,50 Q50,53.5 55,50" fill="none" stroke="#7A3615" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="50" cy="76" r="4" fill="#4ADE80"/>
+</svg>

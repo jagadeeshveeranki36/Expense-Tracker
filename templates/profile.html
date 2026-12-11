@@ -1,0 +1,233 @@
+{% extends 'base.html' %}
+{% block title %}Profile &amp; Settings — Expense Tracker{% endblock %}
+{% block page_heading %}Your Profile{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+  <div class="mb-4 reveal-up">
+    <h1 class="h3 fw-bold mb-1">Your Profile &amp; Preferences</h1>
+    <p class="text-secondary-token mb-0">Pick an avatar, choose your home currency, manage wallets, or update your password.</p>
+  </div>
+
+  <!-- Summary Row -->
+  <div class="row g-3 g-lg-4 mb-4">
+    <div class="col-md-4">
+      <div class="surface-card kpi-card h-100">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <span class="kpi-label">Logged Transactions</span>
+          <div class="kpi-icon-box tone-accent"><i class="bi bi-receipt" aria-hidden="true"></i></div>
+        </div>
+        <div class="kpi-value num-tabular">{{ total_logs }}</div>
+      </div>
+    </div>
+
+    <div class="col-md-4">
+      <div class="surface-card kpi-card h-100">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <span class="kpi-label">This Month Spend</span>
+          <div class="kpi-icon-box tone-success"><i class="bi bi-wallet2" aria-hidden="true"></i></div>
+        </div>
+        <div class="kpi-value num-tabular">{{ current_user.currency_symbol }}{{ "{:,.2f}".format(monthly_spent) }}</div>
+      </div>
+    </div>
+
+    <div class="col-md-4">
+      <div class="surface-card kpi-card h-100">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <span class="kpi-label">Active Budgets</span>
+          <div class="kpi-icon-box tone-gold"><i class="bi bi-sliders" aria-hidden="true"></i></div>
+        </div>
+        <div class="kpi-value num-tabular">{{ active_budgets }}</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <!-- Left Column: Profile Form & Avatar Picker -->
+    <div class="col-lg-7">
+      <div class="surface-card p-4 mb-4">
+        <h2 class="h5 fw-bold mb-3">Identity, Bank &amp; Currency</h2>
+
+        <form method="POST" action="{{ url_for('auth.profile') }}" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" id="profile_pic_input" name="profile_pic" value="{{ current_user.profile_pic }}">
+
+          <!-- Avatar Selection & Upload -->
+          <div class="surface-sunken p-3 mb-4">
+            <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+              <img id="selected-avatar-display" src="{{ url_for('static', filename=current_user.avatar_url_path) }}" alt="{{ current_user.username }}" width="64" height="64" class="rounded-3 object-fit-cover border" style="border-color: var(--accent) !important;">
+              <div class="flex-grow-1">
+                <div class="fw-semibold text-main">Choose Your Portrait</div>
+                <p class="small text-muted-token mb-2">Pick one of our illustrated portraits or upload your own photo (PNG, JPEG, or WebP up to 2 MB).</p>
+                <label for="avatar_file" class="visually-hidden">Upload custom avatar</label>
+                <input id="avatar_file" name="avatar_file" type="file" accept="image/png,image/jpeg,image/webp" class="form-control form-control-sm">
+              </div>
+            </div>
+
+            <div class="avatar-grid" role="group" aria-label="Preset avatar gallery">
+              {% for preset in ['logo.png', 'avatar-1.svg', 'avatar-2.svg', 'avatar-3.svg', 'avatar-4.svg', 'avatar-5.svg', 'avatar-6.svg'] %}
+                <button type="button"
+                        class="avatar-option {% if current_user.profile_pic == preset %}selected{% endif %}"
+                        data-avatar="{{ preset }}"
+                        aria-label="Choose {{ preset }}"
+                        aria-pressed="{{ 'true' if current_user.profile_pic == preset else 'false' }}">
+                  <img src="{{ url_for('static', filename='images/' + preset) }}" alt="">
+                </button>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="row g-3 mb-4">
+            <div class="col-md-6">
+              <label for="username-profile" class="form-label">Username</label>
+              <input id="username-profile" name="username" type="text" value="{{ current_user.username }}" data-initial="{{ current_user.username }}" class="form-control" required>
+              <div id="profile-username-feedback" class="small mt-1" aria-live="polite"></div>
+            </div>
+
+            <div class="col-md-6">
+              <label for="email-profile" class="form-label">Email Address</label>
+              <input id="email-profile" name="email" type="email" value="{{ current_user.email }}" data-initial="{{ current_user.email }}" class="form-control" required>
+              <div id="profile-email-feedback" class="small mt-1" aria-live="polite"></div>
+            </div>
+
+            <div class="col-md-6">
+              <label for="bank_name-profile" class="form-label">Bank / Account Label</label>
+              <input id="bank_name-profile" name="bank_name" type="text" value="{{ current_user.bank_name }}" class="form-control" maxlength="100">
+            </div>
+
+            <div class="col-md-6">
+              <label for="currency-profile" class="form-label">Display Currency</label>
+              <select id="currency-profile" name="currency" class="form-select">
+                {% for code in currency_rates.keys() %}
+                  <option value="{{ code }}" {% if current_user.currency == code %}selected{% endif %}>{{ code }} ({{ currency_symbols.get(code, code) }})</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <!-- Optional Password Update -->
+          <div class="surface-sunken p-3 mb-4">
+            <h3 class="h6 fw-bold mb-2">Change Password (Optional)</h3>
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label for="current-password-profile" class="form-label">Current Password</label>
+                <div class="input-group">
+                  <input id="current-password-profile" name="current_password" type="password" class="form-control" autocomplete="current-password">
+                  <button type="button" class="password-toggle-btn" aria-label="Show password" aria-pressed="false">
+                    <i class="bi bi-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="col-md-6">
+                <label for="password-profile" class="form-label">New Password</label>
+                <div class="input-group">
+                  <input id="password-profile" name="password" type="password" class="form-control" autocomplete="new-password">
+                  <button type="button" class="password-toggle-btn" aria-label="Show password" aria-pressed="false">
+                    <i class="bi bi-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-3">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="small text-muted-token">Strength</span>
+                <span id="strength-text" class="small fw-semibold"></span>
+              </div>
+              <div class="strength-track">
+                <div id="strength-bar" class="strength-fill"></div>
+              </div>
+              <ul class="pwd-rule-list">
+                <li class="pwd-rule-item" data-rule="length"><i class="bi bi-circle" aria-hidden="true"></i> <span>10+ chars</span></li>
+                <li class="pwd-rule-item" data-rule="upper"><i class="bi bi-circle" aria-hidden="true"></i> <span>Uppercase</span></li>
+                <li class="pwd-rule-item" data-rule="lower"><i class="bi bi-circle" aria-hidden="true"></i> <span>Lowercase</span></li>
+                <li class="pwd-rule-item" data-rule="number"><i class="bi bi-circle" aria-hidden="true"></i> <span>Number</span></li>
+                <li class="pwd-rule-item" data-rule="symbol"><i class="bi bi-circle" aria-hidden="true"></i> <span>Symbol</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-accent">
+            <i class="bi bi-check2-circle" aria-hidden="true"></i>
+            <span>Save Profile Settings</span>
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Right Column: Multi-Account Switcher, FX Rates, GDPR & Danger Zone -->
+    <div class="col-lg-5 d-flex flex-column gap-4">
+      <div class="surface-card p-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h2 class="h5 fw-bold mb-0">Active Accounts ({{ active_accounts|length }}/5)</h2>
+          {% if active_accounts|length < 5 %}
+            <a href="{{ url_for('auth.login', add_account=1) }}" class="btn btn-sm btn-outline-control">
+              <i class="bi bi-plus-lg" aria-hidden="true"></i>
+              <span>Add</span>
+            </a>
+          {% endif %}
+        </div>
+
+        <div class="d-grid gap-2">
+          {% for acc in active_accounts %}
+            <div class="surface-sunken p-3 d-flex justify-content-between align-items-center" style="{% if acc.id == current_user.id %}border-color: var(--accent);{% endif %}">
+              <div class="d-flex align-items-center gap-2">
+                <img src="{{ url_for('static', filename=acc.avatar_url_path) }}" alt="" width="34" height="34" class="rounded-circle object-fit-cover">
+                <div>
+                  <div class="fw-semibold text-main">{{ acc.username }}</div>
+                  <div class="small text-muted-token">{{ acc.bank_name }} &middot; {{ acc.currency }}</div>
+                </div>
+              </div>
+              {% if acc.id == current_user.id %}
+                <span class="status-badge badge-success">
+                  <i class="bi bi-check-circle-fill" aria-hidden="true"></i> Current
+                </span>
+              {% else %}
+                <a href="{{ url_for('auth.switch_account', user_id=acc.id) }}" class="btn btn-sm btn-outline-control">Switch</a>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="surface-card p-4">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h2 class="h5 fw-bold mb-0">FX Reference &amp; Data Portability</h2>
+        </div>
+        <p class="small text-muted-token mb-3">Rates last updated: <strong>{{ rates_updated_at or 'Fallback Table' }}</strong></p>
+        <div class="converter-grid mb-3">
+          {% for code, rate in currency_rates.items() %}
+            <div class="converter-pill">
+              <div class="small fw-bold text-muted-token">1 USD &rarr; {{ code }}</div>
+              <div class="ledger-amount fw-semibold text-main">{{ "%.2f"|format(rate) }}</div>
+            </div>
+          {% endfor %}
+        </div>
+        <a href="{{ url_for('auth.export_gdpr_data') }}" class="btn btn-outline-control btn-sm w-100">
+          <i class="bi bi-download" aria-hidden="true"></i>
+          <span>Download Complete GDPR Data (JSON)</span>
+        </a>
+      </div>
+
+      <!-- Danger Zone -->
+      <div class="surface-card p-4" style="border-color: var(--danger-text); background: var(--danger-tint);">
+        <h2 class="h5 fw-bold text-danger-token mb-1">Danger Zone</h2>
+        <p class="small text-main mb-3">Permanently erase your account, expenses, budgets, and logs.</p>
+        <button type="button" class="btn btn-outline-danger-token btn-sm" data-bs-toggle="collapse" data-bs-target="#deleteAccountCollapse" aria-expanded="false" aria-controls="deleteAccountCollapse">
+          <i class="bi bi-trash" aria-hidden="true"></i>
+          <span>Delete This Account</span>
+        </button>
+
+        <div id="deleteAccountCollapse" class="collapse mt-3">
+          <form method="POST" action="{{ url_for('auth.delete_account') }}" class="surface-card p-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="delete-password-confirm" class="form-label">Confirm Your Password</label>
+            <input id="delete-password-confirm" name="password" type="password" class="form-control mb-3" required autocomplete="current-password">
+            <button type="submit" class="btn btn-danger-solid btn-sm w-100">Permanently Delete Account</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

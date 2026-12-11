@@ -1,0 +1,75 @@
+/* ==========================================================================
+   Motion & 3D Depth Rules (Honors prefers-reduced-motion)
+   ========================================================================== */
+
+@keyframes fadeSlideUp {
+  from {
+    transform: translateY(10px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes gentleFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes shimmerSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.reveal-up {
+  animation: fadeSlideUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.reveal-delay-1 { animation-delay: 0.05s; }
+.reveal-delay-2 { animation-delay: 0.1s; }
+.reveal-delay-3 { animation-delay: 0.15s; }
+.reveal-delay-4 { animation-delay: 0.2s; }
+
+.tilt-3d-surface {
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease;
+}
+
+.hero-float-badge {
+  animation: gentleFloat 4.8s ease-in-out infinite;
+}
+
+.captcha-refresh-btn:hover i {
+  transform: rotate(180deg);
+  transition: transform 0.35s ease;
+}
+
+/* Reduced motion: zero spatial motion, immediate calm reveal */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .reveal-up,
+  .hero-float-badge {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .tilt-3d-surface,
+  .kpi-card,
+  .hero-device-card,
+  .modal-custom-dialog,
+  .btn-accent,
+  .btn-premium {
+    transition: none !important;
+    animation: none !important;
+    transform: none !important;
+  }
+}
