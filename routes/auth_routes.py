@@ -37,7 +37,6 @@ from utils.security import (
     record_failed_login,
     validate_password_complexity,
 )
-from utils.spa import render_spa_or_template, spa_available
 
 auth_bp = Blueprint('auth', __name__)
 
@@ -120,7 +119,7 @@ def register():
             flash('Registration successful! Check your email to verify your address, or sign in now.', 'success')
             return redirect(url_for('auth.login'))
 
-    return render_spa_or_template('register.html', form=form)
+    return render_template('register.html', form=form)
 
 
 @auth_bp.route('/verify-email/<string:token>', methods=['GET'])
@@ -146,7 +145,7 @@ def forgot_password():
             AuthService.request_password_reset(email, send_mail=True)
         flash('If an account matches that email, a password reset link has been sent.', 'info')
         return redirect(url_for('auth.login'))
-    return render_spa_or_template('forgot_password.html')
+    return render_template('forgot_password.html')
 
 
 @auth_bp.route('/reset-password/<string:token>', methods=['GET', 'POST'])
@@ -164,7 +163,7 @@ def reset_password(token: str):
             return redirect(url_for('auth.login'))
         except ValueError as err:
             flash(str(err), 'danger')
-    return render_spa_or_template('reset_password.html', token=token)
+    return render_template('reset_password.html', token=token)
 
 
 @auth_bp.route('/login', methods=['GET', 'POST'])
@@ -182,7 +181,7 @@ def login():
         remaining = check_login_lockout(submitted_email)
         if remaining > 0:
             flash(f'Too many failed login attempts. Please try again in {remaining} seconds.', 'danger')
-            return render_spa_or_template('login.html', status_code=429, form=form)
+            return render_template('login.html', form=form), 429
 
         if form.validate_on_submit():
             user = UserRepository.get_by_email(form.email.data)
@@ -222,7 +221,7 @@ def login():
                 else:
                     flash(f'Invalid email or password. Attempt {attempts} of 5.', 'danger')
 
-    return render_spa_or_template('login.html', form=form)
+    return render_template('login.html', form=form)
 
 
 @auth_bp.route('/logout', methods=['POST'])
@@ -363,9 +362,6 @@ def profile():
         AuditService.log_event('profile_updated', user_id=current_user.id)
         flash('Your profile has been updated successfully!', 'success')
         return redirect(url_for('auth.profile'))
-
-    if spa_available():
-        return render_spa_or_template('profile.html')
 
     total_logs = Expense.query.filter_by(user_id=current_user.id).count()
     start_date, end_date = month_date_bounds(current_year, current_month)

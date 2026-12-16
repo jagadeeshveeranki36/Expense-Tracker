@@ -401,10 +401,48 @@ document.addEventListener('DOMContentLoaded', function () {
       });
   }
 
+  function initBudgetForm() {
+    var budgetForm = document.getElementById('budget-api-form');
+    if (!budgetForm) return;
+    budgetForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var catEl = document.getElementById('budget-category');
+      var limitEl = document.getElementById('budget-limit');
+      var category = catEl ? catEl.value : '';
+      var limit = parseFloat(limitEl ? limitEl.value : '');
+      if (!category || isNaN(limit) || limit <= 0) {
+        showToast('Please enter a positive limit amount.', 'warning');
+        return;
+      }
+      fetch('/api/budgets', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': window.CSRF_TOKEN || '',
+        },
+        body: JSON.stringify({ category: category, limit: limit }),
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          if (res.success) {
+            showToast('Monthly budget saved for ' + category + '.', 'success');
+            if (limitEl) limitEl.value = '';
+            loadReportsData();
+          } else {
+            showToast(res.error || 'Could not save budget.', 'danger');
+          }
+        })
+        .catch(function () {
+          showToast('Network error saving budget.', 'danger');
+        });
+    });
+  }
+
   window.ETCharts = { reload: loadReportsData };
   window.addEventListener('themeChanged', function () {
     if (cachedReportData) renderCharts(cachedReportData);
   });
 
+  initBudgetForm();
   loadReportsData();
 });

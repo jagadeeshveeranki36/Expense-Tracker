@@ -20,23 +20,29 @@ from flask_login import current_user, login_required
 
 from forms.expense_form import ExpenseForm
 from repositories.expense_repository import ExpenseRepository
-from services.budget_service import BudgetService
 from services.expense_service import ExpenseService
 from utils.finance import CATEGORY_CHOICES, get_current_rates
-from utils.spa import render_spa_or_template, spa_available
 
 expense_bp = Blueprint('expense', __name__)
+
+
+def _flash_budget_overrun(overrun) -> None:
+    if not overrun:
+        return
+    sym = current_user.currency_symbol
+    flash(
+        f"Overspending Alert! Your '{overrun['category']}' expenses ({sym}{overrun['spend']:,.2f}) "
+        f"have exceeded your monthly limit of {sym}{overrun['limit']:,.2f}!",
+        "warning",
+    )
 
 
 @expense_bp.route('/', methods=['GET'])
 @login_required
 def list_expenses():
     """Paginated expense ledger with sorting, searching, and summary stats."""
-    if spa_available():
-        return render_spa_or_template('expenses.html')
-
     rates = get_current_rates()
-    page = request.args.get('page', 1, type=int)
+    page = max(request.args.get('page', 1, type=int) or 1, 1)
     query, filters = ExpenseRepository.build_filtered_query(
         current_user.id, request.args, current_user.currency, rates
     )
@@ -89,13 +95,7 @@ def add_expense():
             description=form.description.data or '',
             exp_date=form.date.data,
         )
-        if overrun:
-            sym = current_user.currency_symbol
-            flash(
-                f"Overspending Alert! Your '{overrun['category']}' expenses ({sym}{overrun['spend']:,.2f}) "
-                f"have exceeded your monthly limit of {sym}{overrun['limit']:,.2f}!",
-                "warning",
-            )
+        _flash_budget_overrun(overrun)
         flash('Expense recorded successfully!', 'success')
     else:
         for field, errors in form.errors.items():
@@ -129,13 +129,7 @@ def edit_expense(id: int):
             description=form.description.data or '',
             exp_date=form.date.data,
         )
-        if overrun:
-            sym = current_user.currency_symbol
-            flash(
-                f"Overspending Alert! Your '{overrun['category']}' expenses ({sym}{overrun['spend']:,.2f}) "
-                f"have exceeded your monthly limit of {sym}{overrun['limit']:,.2f}!",
-                "warning",
-            )
+        _flash_budget_overrun(overrun)
         flash('Expense updated successfully!', 'success')
         return redirect(url_for('expense.list_expenses'))
 
@@ -251,15 +245,3 @@ def import_csv():
 def reports():
     """Interactive Financial Analytics dashboard view."""
     return render_template('reports.html')
-
-
-def check_budget_warning(category: str, month: int, year: int, rates=None) -> None:
-    """Wrapper preserving direct budget warning flash behavior."""
-    overrun = BudgetService.evaluate_overrun(current_user, category, month, year, rates=rates)
-    if overrun:
-        sym = current_user.currency_symbol
-        flash(
-            f"Overspending Alert! Your '{category}' expenses ({sym}{overrun['spend']:,.2f}) "
-            f"have exceeded your monthly limit of {sym}{overrun['limit']:,.2f}!",
-            "warning",
-        )

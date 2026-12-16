@@ -125,6 +125,22 @@ def _parse_body(schema_cls):
         return None, _pydantic_error(exc)
 
 
+def _link_session_account(user_id: int) -> None:
+    """Adds user_id to active session switcher list (max 5)."""
+    ids = session.get('logged_in_user_ids', [])
+    if not isinstance(ids, list):
+        ids = []
+    if user_id not in ids and len(ids) < 5:
+        ids.append(user_id)
+        session['logged_in_user_ids'] = ids
+
+
+def _pagination_args() -> tuple[int, int]:
+    page = max(request.args.get('page', 1, type=int) or 1, 1)
+    per_page = min(max(request.args.get('per_page', 20, type=int) or 20, 1), 100)
+    return page, per_page
+
+
 def _current_api_user() -> User:
     return g._resolved_api_user
 
@@ -181,12 +197,7 @@ def register_v1():
 
     tokens = create_token_pair(user)
     login_user(user)
-    ids = session.get('logged_in_user_ids', [])
-    if not isinstance(ids, list):
-        ids = []
-    if user.id not in ids and len(ids) < 5:
-        ids.append(user.id)
-        session['logged_in_user_ids'] = ids
+    _link_session_account(user.id)
     return jsonify({'user': _serialize_user(user), **tokens}), 201
 
 
@@ -244,12 +255,7 @@ def login_v1():
     clear_failed_logins(email)
     AuditService.log_event('api_login_success', user_id=user.id)
     login_user(user)
-    ids = session.get('logged_in_user_ids', [])
-    if not isinstance(ids, list):
-        ids = []
-    if user.id not in ids and len(ids) < 5:
-        ids.append(user.id)
-        session['logged_in_user_ids'] = ids
+    _link_session_account(user.id)
     tokens = create_token_pair(user)
     return jsonify({'user': _serialize_user(user), **tokens})
 
@@ -518,8 +524,7 @@ def list_expenses_v1():
     """
     user = _current_api_user()
     rates = get_current_rates()
-    page = max(request.args.get('page', 1, type=int), 1)
-    per_page = min(max(request.args.get('per_page', 20, type=int), 1), 100)
+    page, per_page = _pagination_args()
 
     query, _filters = ExpenseRepository.build_filtered_query(user.id, request.args, user.currency, rates)
     pagination = query.paginate(page=page, per_page=per_page, error_out=False)
@@ -666,8 +671,7 @@ def delete_receipt_v1(expense_id: int, attachment_id: int):
 def list_incomes_v1():
     user = _current_api_user()
     rates = get_current_rates()
-    page = max(request.args.get('page', 1, type=int), 1)
-    per_page = min(max(request.args.get('per_page', 20, type=int), 1), 100)
+    page, per_page = _pagination_args()
     from models.income import Income
     query = Income.query.filter_by(user_id=user.id).order_by(Income.date.desc(), Income.id.desc())
     pagination = query.paginate(page=page, per_page=per_page, error_out=False)

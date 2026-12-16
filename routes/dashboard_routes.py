@@ -7,7 +7,6 @@ from forms.expense_form import ExpenseForm
 from repositories.expense_repository import ExpenseRepository
 from services.dashboard_service import DashboardService
 from utils.finance import get_current_rates
-from utils.spa import render_spa_or_template, spa_available
 
 dashboard_bp = Blueprint('dashboard', __name__)
 
@@ -17,32 +16,33 @@ def landing():
     """Renders the landing hero page."""
     if current_user.is_authenticated:
         return redirect(url_for('dashboard.index'))
-    return render_spa_or_template('index.html')
+    return render_template('index.html')
 
 
 @dashboard_bp.route('/login')
+def login_shortcut():
+    return redirect(url_for('auth.login'))
+
+
 @dashboard_bp.route('/register')
+def register_shortcut():
+    return redirect(url_for('auth.register'))
+
+
 @dashboard_bp.route('/forgot-password')
-@dashboard_bp.route('/reset-password/<string:token>')
-@dashboard_bp.route('/verify-email/<string:token>')
-@dashboard_bp.route('/income')
-@dashboard_bp.route('/budgets')
-@dashboard_bp.route('/goals')
-@dashboard_bp.route('/recurring')
+def forgot_password_shortcut():
+    return redirect(url_for('auth.forgot_password'))
+
+
 @dashboard_bp.route('/profile')
-@dashboard_bp.route('/settings')
-def spa_routes(token=None):
-    """Serves React SPA routes cleanly."""
-    return render_spa_or_template('index.html')
+def profile_shortcut():
+    return redirect(url_for('auth.profile'))
 
 
 @dashboard_bp.route('/dashboard')
 @login_required
 def index():
     """Renders the main user dashboard using read-time base-USD currency conversion & cached aggregates."""
-    if spa_available():
-        return render_spa_or_template('dashboard.html')
-
     summary = DashboardService.get_dashboard_summary(current_user)
     recent_transactions = ExpenseRepository.list_recent_for_user(current_user.id, limit=6)
     rates = get_current_rates()

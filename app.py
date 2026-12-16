@@ -135,13 +135,6 @@ def create_app(config_name='dev'):
         from flask import send_from_directory
         return send_from_directory(os.path.join(app.root_path, 'static', 'images'), 'logo.png', mimetype='image/png', max_age=86400)
 
-    @app.route('/assets/<path:filename>', methods=['GET'])
-    def serve_spa_assets(filename):
-        from flask import send_from_directory
-
-        from utils.spa import DIST_DIR
-        return send_from_directory(os.path.join(DIST_DIR, 'assets'), filename, max_age=31536000)
-
     @app.before_request
     def generate_csp_nonce():
         g.csp_nonce = secrets.token_urlsafe(16)
@@ -270,8 +263,7 @@ def create_app(config_name='dev'):
     def page_not_found(e):
         if request.path.startswith('/api/'):
             return jsonify({'error': 'NotFound', 'message': 'Resource not found.'}), 404
-        from utils.spa import render_spa_or_template
-        return render_spa_or_template('errors/404.html', status_code=404)
+        return render_template('errors/404.html'), 404
 
     @app.errorhandler(429)
     def rate_limit_exceeded(e):
@@ -289,8 +281,7 @@ def create_app(config_name='dev'):
         )
         if request.path.startswith('/api/'):
             return jsonify({'error': 'InternalServerError', 'message': 'Internal server error.'}), 500
-        from utils.spa import render_spa_or_template
-        return render_spa_or_template('errors/500.html', status_code=500)
+        return render_template('errors/500.html'), 500
 
     # Schema management: Alembic migrations in dev/prod (locked on Postgres); fast schema in TestingConfig
     with app.app_context():

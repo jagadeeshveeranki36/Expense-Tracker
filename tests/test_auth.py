@@ -264,13 +264,10 @@ def test_csp_nonce_headers_and_prod_secret_validation(app, client):
         ProductionConfig.validate()
 
 
-def test_spa_routes_and_built_assets_served_with_nonce(client):
+def test_landing_renders_with_csp_nonce_and_no_external_cdns(client):
     landing = client.get('/')
     assert landing.status_code == 200
     assert b'nonce="' in landing.data
-    # Verify any Vite asset link resolves cleanly with 200
-    m = re.search(rb'src="(/assets/[^"]+)"', landing.data)
-    if m:
-        asset_path = m.group(1).decode('utf-8')
-        asset_res = client.get(asset_path)
-        assert asset_res.status_code == 200
+    assert b'cdn.jsdelivr.net' not in landing.data
+    assert b'fonts.googleapis.com' not in landing.data
+    assert client.get('/favicon.ico').status_code == 200

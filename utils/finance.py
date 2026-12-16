@@ -19,8 +19,6 @@ FALLBACK_RATES = {
     'CNY': 7.24,
 }
 
-CURRENCY_RATES = dict(FALLBACK_RATES)
-
 CURRENCY_SYMBOLS = {
     'USD': '$',
     'EUR': '€',
