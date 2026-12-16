@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Expense Tracker — calm multi-currency personal finance, smart budgets, and analytics.">
+  <meta name="description" content="Expense Tracker — multi-currency personal finance ledger, monthly category budgets, and analytics.">
   <title>{% block title %}Expense Tracker{% endblock %}</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/logo.svg') }}">
 
@@ -11,20 +11,18 @@
   <link rel="preload" href="{{ url_for('static', filename='fonts/dm-sans-var.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="{{ url_for('static', filename='fonts/sora-var.woff2') }}" as="font" type="font/woff2" crossorigin>
 
-  <!-- Self-hosted Bootstrap, Icons & Custom Design System -->
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/animations.css') }}">
 
-  <!-- Synchronous theme init prevents dark/light flash and syncs data-bs-theme -->
   <script src="{{ url_for('static', filename='js/theme.js') }}" nonce="{{ csp_nonce }}"></script>
   {% block head_extra %}{% endblock %}
 </head>
 <body>
   <a class="skip-link" href="#main-content-area">Skip to main content</a>
 
-  <!-- Global Accessible Toast Container -->
+  <!-- Toast Notification Stack -->
   <div id="toast-container" class="toast-container-custom" aria-live="polite" aria-atomic="true">
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
@@ -33,7 +31,7 @@
           {% set icon_cls = 'bi-check-circle-fill text-success-token' if norm_cat == 'success' else ('bi-x-circle-fill text-danger-token' if norm_cat == 'danger' else ('bi-exclamation-triangle-fill text-warning-token' if norm_cat == 'warning' else 'bi-info-circle-fill text-info-token')) %}
           <div class="toast-custom toast-{{ norm_cat }}" role="status">
             <div class="d-flex align-items-start gap-2">
-              <i class="bi {{ icon_cls }} fs-5 flex-shrink-0" aria-hidden="true"></i>
+              <i class="bi {{ icon_cls }} flex-shrink-0" aria-hidden="true"></i>
               <span>{{ message }}</span>
             </div>
             <button type="button" class="btn-close btn-sm toast-close-btn ms-2" aria-label="Dismiss notification"></button>
@@ -44,14 +42,18 @@
   </div>
 
   {% if current_user.is_authenticated %}
-  <!-- ==================== AUTHENTICATED APP SHELL ==================== -->
+  <!-- ==================== AUTHENTICATED SHELL ==================== -->
   <div class="app-layout">
     <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
 
-    <aside id="sidebar-navigation" class="sidebar" aria-label="Primary Sidebar">
+    <aside id="sidebar-navigation" class="sidebar" aria-label="Primary navigation">
       <div class="sidebar-brand">
         <a href="{{ url_for('dashboard.index') }}" class="brand-mark text-decoration-none">
-          <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="" class="brand-logo-img">
+          <svg class="brand-logo-svg" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <rect x="4" y="6" width="24" height="20" rx="4" stroke="currentColor" stroke-width="2.25"/>
+            <path d="M4 13H28" stroke="currentColor" stroke-width="2.25"/>
+            <rect x="19" y="17" width="5" height="4" rx="1.25" fill="currentColor"/>
+          </svg>
           <span>ExpenseTracker</span>
         </a>
         <button id="sidebar-mobile-close" type="button" class="btn-icon-only d-lg-none" aria-label="Close navigation menu">
@@ -59,58 +61,55 @@
         </button>
       </div>
 
-      <nav class="sidebar-nav" aria-label="Workspace Sections">
-        <div class="sidebar-section-label">Your Money</div>
+      <nav class="sidebar-nav" aria-label="Workspace sections">
+        <div class="sidebar-section-label">Your money</div>
         <a href="{{ url_for('dashboard.index') }}" class="sidebar-nav-link {% if request.endpoint == 'dashboard.index' %}active{% endif %}" {% if request.endpoint == 'dashboard.index' %}aria-current="page"{% endif %}>
-          <i class="bi bi-grid-1x2-fill" aria-hidden="true"></i>
+          <i class="bi bi-grid-1x2" aria-hidden="true"></i>
           <span>Overview</span>
         </a>
         <a href="{{ url_for('expense.list_expenses') }}" class="sidebar-nav-link {% if request.endpoint in ['expense.list_expenses', 'expense.edit_expense'] %}active{% endif %}" {% if request.endpoint in ['expense.list_expenses', 'expense.edit_expense'] %}aria-current="page"{% endif %}>
-          <i class="bi bi-receipt-cutoff" aria-hidden="true"></i>
-          <span>Spending Log</span>
+          <i class="bi bi-receipt" aria-hidden="true"></i>
+          <span>Spending log</span>
         </a>
         <a href="{{ url_for('report.index') }}" class="sidebar-nav-link {% if request.endpoint == 'report.index' %}active{% endif %}" {% if request.endpoint == 'report.index' %}aria-current="page"{% endif %}>
-          <i class="bi bi-pie-chart-fill" aria-hidden="true"></i>
-          <span>Insights &amp; Budgets</span>
+          <i class="bi bi-bar-chart-line" aria-hidden="true"></i>
+          <span>Insights &amp; budgets</span>
         </a>
 
-        <div class="sidebar-section-label mt-2">Personal</div>
+        <div class="sidebar-section-label">Personal</div>
         <a href="{{ url_for('auth.profile') }}" class="sidebar-nav-link {% if request.endpoint == 'auth.profile' %}active{% endif %}" {% if request.endpoint == 'auth.profile' %}aria-current="page"{% endif %}>
-          <i class="bi bi-person-badge-fill" aria-hidden="true"></i>
-          <span>Your Profile</span>
+          <i class="bi bi-person" aria-hidden="true"></i>
+          <span>Your profile</span>
         </a>
       </nav>
 
       <div class="sidebar-footer">
-        <div class="surface-sunken p-2 px-3 d-flex align-items-center justify-content-between">
-          <div>
-            <div class="small fw-semibold text-main">{{ current_user.bank_name }}</div>
-            <div class="small text-muted-token">Currency: {{ current_user.currency }} ({{ current_user.currency_symbol }})</div>
+        <div class="d-flex align-items-center justify-content-between gap-2">
+          <div class="min-w-0">
+            <div class="small fw-medium text-main text-truncate">{{ current_user.bank_name }}</div>
+            <div class="small text-muted-token">{{ current_user.currency }} ({{ current_user.currency_symbol }})</div>
           </div>
-          <span class="status-badge badge-gold">
-            <i class="bi bi-shield-check" aria-hidden="true"></i>
-            <span>{{ active_accounts|length }}/5</span>
-          </span>
+          <span class="small font-mono text-muted-token flex-shrink-0">{{ active_accounts|length }}/5</span>
         </div>
       </div>
     </aside>
 
     <div class="main-content-wrapper">
       <header class="top-header">
-        <div class="d-flex align-items-center gap-2 gap-md-3">
-          <button id="sidebar-mobile-toggle" type="button" class="btn-icon-only d-lg-none" aria-label="Open navigation menu" aria-controls="sidebar-navigation" aria-expanded="false">
-            <i class="bi bi-list fs-5" aria-hidden="true"></i>
+        <div class="d-flex align-items-center gap-2 gap-md-3 min-w-0">
+          <button id="sidebar-mobile-toggle" type="button" class="btn-icon-only d-lg-none flex-shrink-0" aria-label="Open navigation menu" aria-controls="sidebar-navigation" aria-expanded="false">
+            <i class="bi bi-list" aria-hidden="true"></i>
           </button>
-          <div>
-            <div class="fw-semibold text-main">{% block page_heading %}Workspace{% endblock %}</div>
-            <div class="small text-muted-token d-none d-sm-block">FX Updated: {{ rates_updated_at or 'Fallback Rates' }}</div>
+          <div class="min-w-0">
+            <div class="fw-medium text-main text-truncate">{% block page_heading %}Overview{% endblock %}</div>
+            <div class="small text-muted-token d-none d-md-block">FX rates · {{ rates_updated_at or 'Fallback table' }}</div>
           </div>
         </div>
 
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
           <button type="button" class="btn btn-accent btn-sm open-add-expense-modal">
             <i class="bi bi-plus-lg" aria-hidden="true"></i>
-            <span class="d-none d-sm-inline">Add Expense</span>
+            <span class="d-none d-sm-inline">Add expense</span>
           </button>
 
           <button id="theme-toggle-btn" type="button" class="btn-icon-only" aria-label="Toggle color theme" aria-pressed="false">
@@ -120,24 +119,24 @@
           <!-- Multi-Account Switcher Dropdown -->
           <div class="dropdown">
             <button id="userDropdown" type="button" class="btn btn-outline-control btn-sm dropdown-toggle d-flex align-items-center gap-2" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Switch active bank account or sign out">
-              <img src="{{ url_for('static', filename=current_user.avatar_url_path) }}" alt="{{ current_user.username }}" width="24" height="24" class="rounded-circle object-fit-cover">
-              <span class="d-none d-md-inline fw-semibold text-truncate" style="max-width: 120px;">{{ current_user.username }}</span>
+              <img src="{{ url_for('static', filename=current_user.avatar_url_path) }}" alt="{{ current_user.username }}" width="22" height="22" class="rounded-circle object-fit-cover">
+              <span class="d-none d-md-inline fw-medium text-truncate" style="max-width: 120px;">{{ current_user.username }}</span>
             </button>
             <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown" style="min-width: 260px;">
-              <li class="dropdown-header">Active Accounts ({{ active_accounts|length }}/5)</li>
+              <li class="dropdown-header">Active accounts ({{ active_accounts|length }}/5)</li>
               {% for acc in active_accounts %}
                 <li>
                   {% if acc.id == current_user.id %}
-                    <div class="dropdown-item d-flex align-items-center justify-content-between fw-semibold text-accent-token">
+                    <div class="dropdown-item d-flex align-items-center justify-content-between fw-medium text-accent-token">
                       <span class="d-flex align-items-center gap-2">
-                        <img src="{{ url_for('static', filename=acc.avatar_url_path) }}" alt="" width="24" height="24" class="rounded-circle object-fit-cover">
+                        <img src="{{ url_for('static', filename=acc.avatar_url_path) }}" alt="" width="22" height="22" class="rounded-circle object-fit-cover">
                         <span>{{ acc.username }} <span class="small text-muted-token">({{ acc.bank_name }})</span></span>
                       </span>
-                      <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+                      <i class="bi bi-check2" aria-hidden="true"></i>
                     </div>
                   {% else %}
                     <a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('auth.switch_account', user_id=acc.id) }}">
-                      <img src="{{ url_for('static', filename=acc.avatar_url_path) }}" alt="" width="24" height="24" class="rounded-circle object-fit-cover">
+                      <img src="{{ url_for('static', filename=acc.avatar_url_path) }}" alt="" width="22" height="22" class="rounded-circle object-fit-cover">
                       <span>{{ acc.username }} <span class="small text-muted-token">({{ acc.bank_name }})</span></span>
                     </a>
                   {% endif %}
@@ -149,14 +148,14 @@
                 <li>
                   <a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('auth.login', add_account=1) }}">
                     <i class="bi bi-plus-circle" aria-hidden="true"></i>
-                    <span>Add Bank Account</span>
+                    <span>Add bank account</span>
                   </a>
                 </li>
               {% endif %}
               <li>
                 <a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('auth.profile') }}">
-                  <i class="bi bi-gear" aria-hidden="true"></i>
-                  <span>Profile &amp; Settings</span>
+                  <i class="bi bi-sliders" aria-hidden="true"></i>
+                  <span>Profile &amp; settings</span>
                 </a>
               </li>
               <li><hr class="dropdown-divider"></li>
@@ -165,7 +164,7 @@
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <button type="submit" class="dropdown-item text-danger-token d-flex align-items-center gap-2">
                     <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
-                    <span>Sign Out Current</span>
+                    <span>Sign out current</span>
                   </button>
                 </form>
               </li>
@@ -175,7 +174,7 @@
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="dropdown-item text-danger-token d-flex align-items-center gap-2">
                       <i class="bi bi-power" aria-hidden="true"></i>
-                      <span>Sign Out All ({{ active_accounts|length }})</span>
+                      <span>Sign out all ({{ active_accounts|length }})</span>
                     </button>
                   </form>
                 </li>
@@ -190,28 +189,28 @@
       </main>
 
       <footer class="app-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <span>Expense Tracker &middot; Multi-Currency Ledger</span>
-        <span class="d-none d-md-inline">Shortcuts: <kbd>/</kbd> Search ledger &nbsp;&middot;&nbsp; <kbd>Esc</kbd> Close modal</span>
+        <span>Expense Tracker · Multi-currency ledger</span>
+        <span class="d-none d-md-inline">Shortcuts: <kbd>/</kbd> Search &nbsp;·&nbsp; <kbd>Esc</kbd> Close</span>
       </footer>
     </div>
 
     <!-- Mobile Bottom Navigation -->
-    <nav class="bottom-nav" aria-label="Mobile Navigation">
+    <nav class="bottom-nav" aria-label="Mobile navigation">
       <a href="{{ url_for('dashboard.index') }}" class="bottom-nav-item {% if request.endpoint == 'dashboard.index' %}active{% endif %}">
         <i class="bi bi-grid-1x2" aria-hidden="true"></i>
-        <span>Home</span>
+        <span>Overview</span>
       </a>
       <a href="{{ url_for('expense.list_expenses') }}" class="bottom-nav-item {% if request.endpoint in ['expense.list_expenses', 'expense.edit_expense'] %}active{% endif %}">
         <i class="bi bi-receipt" aria-hidden="true"></i>
-        <span>Ledger</span>
+        <span>Log</span>
       </a>
-      <button type="button" class="bottom-nav-item bottom-nav-add open-add-expense-modal" aria-label="Add Expense">
-        <i class="bi bi-plus-circle-fill fs-4" aria-hidden="true"></i>
+      <button type="button" class="bottom-nav-item bottom-nav-add open-add-expense-modal" aria-label="Add expense">
+        <i class="bi bi-plus-circle-fill" aria-hidden="true"></i>
         <span>Add</span>
       </button>
       <a href="{{ url_for('report.index') }}" class="bottom-nav-item {% if request.endpoint == 'report.index' %}active{% endif %}">
-        <i class="bi bi-pie-chart" aria-hidden="true"></i>
-        <span>Reports</span>
+        <i class="bi bi-bar-chart-line" aria-hidden="true"></i>
+        <span>Insights</span>
       </a>
       <a href="{{ url_for('auth.profile') }}" class="bottom-nav-item {% if request.endpoint == 'auth.profile' %}active{% endif %}">
         <i class="bi bi-person" aria-hidden="true"></i>
@@ -224,17 +223,17 @@
   <div id="expenseModal" class="modal-custom" role="dialog" aria-modal="true" aria-labelledby="expenseModalTitle" aria-hidden="true">
     <div class="modal-custom-dialog">
       <div class="modal-custom-header">
-        <h2 id="expenseModalTitle" class="h5 mb-0 fw-bold">What did you spend on?</h2>
+        <h2 id="expenseModalTitle" class="h5 mb-0">Add an expense</h2>
         <button type="button" class="btn-close close-expense-modal" aria-label="Close dialog"></button>
       </div>
       <form method="POST" action="{{ url_for('expense.add_expense') }}" id="quick-expense-form">
         {{ quick_expense_form.hidden_tag() }}
         <div class="modal-custom-body">
-          <div class="d-flex flex-wrap gap-1 mb-3" role="group" aria-label="Quick everyday suggestions">
+          <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Common entries">
             <button type="button" class="btn btn-sm btn-outline-control quick-fill-chip" data-desc="Morning coffee" data-cat="Food">Coffee</button>
-            <button type="button" class="btn btn-sm btn-outline-control quick-fill-chip" data-desc="Groceries run" data-cat="Food">Groceries</button>
-            <button type="button" class="btn btn-sm btn-outline-control quick-fill-chip" data-desc="Cab / Metro ride" data-cat="Travel">Ride</button>
-            <button type="button" class="btn btn-sm btn-outline-control quick-fill-chip" data-desc="Monthly utility bill" data-cat="Bills">Utility</button>
+            <button type="button" class="btn btn-sm btn-outline-control quick-fill-chip" data-desc="Groceries" data-cat="Food">Groceries</button>
+            <button type="button" class="btn btn-sm btn-outline-control quick-fill-chip" data-desc="Transit fare" data-cat="Travel">Transit</button>
+            <button type="button" class="btn btn-sm btn-outline-control quick-fill-chip" data-desc="Monthly utility" data-cat="Bills">Utility</button>
           </div>
           <div class="row g-3">
             <div class="col-7">
@@ -258,16 +257,13 @@
             </div>
             <div class="col-12">
               <label for="quick_description" class="form-label">Description</label>
-              {{ quick_expense_form.description(id="quick_description", class="form-control", placeholder="Merchant or note (optional)") }}
+              {{ quick_expense_form.description(id="quick_description", class="form-control", placeholder="Merchant or note") }}
             </div>
           </div>
         </div>
         <div class="modal-custom-footer">
           <button type="button" class="btn btn-outline-control close-expense-modal">Cancel</button>
-          <button type="submit" class="btn btn-accent">
-            <i class="bi bi-check2-circle" aria-hidden="true"></i>
-            <span>Save Expense</span>
-          </button>
+          <button type="submit" class="btn btn-accent">Save expense</button>
         </div>
       </form>
     </div>
@@ -277,18 +273,15 @@
   <div id="confirmDeleteModal" class="modal-custom" role="dialog" aria-modal="true" aria-labelledby="confirmDeleteTitle" aria-hidden="true">
     <div class="modal-custom-dialog" style="max-width: 440px;">
       <div class="modal-custom-header">
-        <h2 id="confirmDeleteTitle" class="h5 mb-0 fw-bold text-danger-token">Remove this entry?</h2>
+        <h2 id="confirmDeleteTitle" class="h5 mb-0 text-danger-token">Remove this entry?</h2>
         <button type="button" class="btn-close close-delete-modal" aria-label="Close dialog"></button>
       </div>
       <div class="modal-custom-body">
-        <p class="mb-0 text-secondary-token">This will remove <strong id="confirm-delete-item-name" class="text-main">this expense</strong> from your log. You won't be able to undo this, though you can always add it again later.</p>
+        <p class="mb-0 text-secondary-token">This removes <strong id="confirm-delete-item-name" class="text-main">this expense</strong> from your log. You cannot undo this action.</p>
       </div>
       <div class="modal-custom-footer">
         <button type="button" class="btn btn-outline-control close-delete-modal">Cancel</button>
-        <button type="button" id="confirm-delete-submit-btn" class="btn btn-danger-solid">
-          <i class="bi bi-trash" aria-hidden="true"></i>
-          <span>Delete Expense</span>
-        </button>
+        <button type="button" id="confirm-delete-submit-btn" class="btn btn-danger-solid">Delete</button>
       </div>
     </div>
   </div>
@@ -296,24 +289,43 @@
   {% else %}
   <!-- ==================== VISITOR / AUTH SHELL ==================== -->
   <header class="visitor-navbar">
-    <div class="container d-flex flex-wrap align-items-center justify-content-between gap-2">
-      <a href="{{ url_for('dashboard.landing') }}" class="brand-mark text-decoration-none">
-        <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="" class="brand-logo-img">
-        <span>ExpenseTracker</span>
-      </a>
+    <div class="container">
+      <div class="d-flex align-items-center justify-content-between gap-3">
+        <a href="{{ url_for('dashboard.landing') }}" class="brand-mark text-decoration-none">
+          <svg class="brand-logo-svg" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <rect x="4" y="6" width="24" height="20" rx="4" stroke="currentColor" stroke-width="2.25"/>
+            <path d="M4 13H28" stroke="currentColor" stroke-width="2.25"/>
+            <rect x="19" y="17" width="5" height="4" rx="1.25" fill="currentColor"/>
+          </svg>
+          <span>ExpenseTracker</span>
+        </a>
 
-      <nav class="d-none d-md-flex align-items-center gap-1" aria-label="Landing Navigation">
-        <a href="{{ url_for('dashboard.landing') }}#features" class="visitor-nav-link">Features</a>
-        <a href="{{ url_for('dashboard.landing') }}#workflow" class="visitor-nav-link">Workflow</a>
-        <a href="{{ url_for('dashboard.landing') }}#faq" class="visitor-nav-link">FAQ</a>
-      </nav>
+        <nav class="d-none d-md-flex align-items-center gap-2" aria-label="Landing navigation">
+          <a href="{{ url_for('dashboard.landing') }}#features" class="visitor-nav-link">Features</a>
+          <a href="{{ url_for('dashboard.landing') }}#workflow" class="visitor-nav-link">How it works</a>
+          <a href="{{ url_for('dashboard.landing') }}#faq" class="visitor-nav-link">FAQ</a>
+        </nav>
 
-      <div class="d-flex align-items-center gap-2">
-        <button id="theme-toggle-btn" type="button" class="btn-icon-only" aria-label="Toggle color theme" aria-pressed="false">
-          <i class="bi bi-moon-stars-fill theme-icon-moon" aria-hidden="true"></i>
-        </button>
-        <a href="{{ url_for('auth.login') }}" class="btn btn-outline-control btn-sm">Sign In</a>
-        <a href="{{ url_for('auth.register') }}" class="btn btn-accent btn-sm">Get Started</a>
+        <div class="d-flex align-items-center gap-2">
+          <button id="theme-toggle-btn" type="button" class="btn-icon-only" aria-label="Toggle color theme" aria-pressed="false">
+            <i class="bi bi-moon-stars-fill theme-icon-moon" aria-hidden="true"></i>
+          </button>
+          <a href="{{ url_for('auth.login') }}" class="visitor-nav-link d-none d-sm-inline-block">Sign in</a>
+          <a href="{{ url_for('auth.register') }}" class="btn btn-accent btn-sm text-nowrap d-none d-sm-inline-flex">Get started</a>
+          <button type="button" class="btn-icon-only d-md-none" data-bs-toggle="collapse" data-bs-target="#visitorMobileMenu" aria-expanded="false" aria-controls="visitorMobileMenu" aria-label="Toggle section menu">
+            <i class="bi bi-list" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+
+      <div id="visitorMobileMenu" class="collapse d-md-none border-top mt-2 pt-2 pb-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <a href="{{ url_for('dashboard.landing') }}#features" class="visitor-nav-link">Features</a>
+          <a href="{{ url_for('dashboard.landing') }}#workflow" class="visitor-nav-link">How it works</a>
+          <a href="{{ url_for('dashboard.landing') }}#faq" class="visitor-nav-link">FAQ</a>
+          <a href="{{ url_for('auth.login') }}" class="visitor-nav-link">Sign in</a>
+          <a href="{{ url_for('auth.register') }}" class="btn btn-accent btn-sm text-nowrap ms-auto d-sm-none">Get started</a>
+        </div>
       </div>
     </div>
   </header>
@@ -323,7 +335,6 @@
   </main>
   {% endif %}
 
-  <!-- Runtime Finance & CSRF Metadata -->
   <script nonce="{{ csp_nonce }}">
     window.CURRENCY_SYMBOL = {{ (current_user.currency_symbol if current_user.is_authenticated else '$')|tojson }};
     window.USER_CURRENCY = {{ (current_user.currency if current_user.is_authenticated else 'USD')|tojson }};
@@ -333,7 +344,6 @@
 
   <script defer src="{{ url_for('static', filename='vendor/bootstrap/bootstrap.bundle.min.js') }}" nonce="{{ csp_nonce }}"></script>
   <script defer src="{{ url_for('static', filename='js/main.js') }}" nonce="{{ csp_nonce }}"></script>
-  <script defer src="{{ url_for('static', filename='js/scene3d.js') }}" nonce="{{ csp_nonce }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

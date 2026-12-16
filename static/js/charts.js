@@ -1,8 +1,9 @@
 /**
- * Chart.js Analytics & Budget Overview Renderer
- * - Reads palette, grid, ticks, and surface tokens dynamically at render time
- * - Redraws on 'themeChanged' so light/dark contrast always stays accessible
- * - Adds subtle diagonal/dot CanvasPatterns for color-blind differentiation on slices
+ * Chart.js Insights & Budget Renderer
+ * - Single primary accent leading series, neutral steps for comparison
+ * - Muted hairlines and mono tick labels
+ * - Clean non-zero category slice filtering (no hollow single-slice notch)
+ * - Fast 220ms transition (0ms under prefers-reduced-motion) & themeChanged redraw
  */
 document.addEventListener('DOMContentLoaded', function () {
   var reportsContainer = document.getElementById('reports-container');
@@ -12,6 +13,9 @@ document.addEventListener('DOMContentLoaded', function () {
   var lineChartInstance = null;
   var barChartInstance = null;
   var cachedReportData = null;
+
+  var reducedMotion =
+    window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function cssVar(name, fallback) {
     var val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -27,60 +31,21 @@ document.addEventListener('DOMContentLoaded', function () {
       .replace(/'/g, '&#39;');
   }
 
-  function createPattern(baseColor, kind) {
-    var pCanvas = document.createElement('canvas');
-    pCanvas.width = 12;
-    pCanvas.height = 12;
-    var pCtx = pCanvas.getContext('2d');
-    if (!pCtx) return baseColor;
-
-    pCtx.fillStyle = baseColor;
-    pCtx.fillRect(0, 0, 12, 12);
-    pCtx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
-    pCtx.fillStyle = 'rgba(255, 255, 255, 0.24)';
-    pCtx.lineWidth = 1.4;
-
-    if (kind === 1) {
-      pCtx.beginPath();
-      pCtx.moveTo(0, 12);
-      pCtx.lineTo(12, 0);
-      pCtx.stroke();
-    } else if (kind === 2) {
-      pCtx.beginPath();
-      pCtx.arc(4, 4, 1.5, 0, Math.PI * 2);
-      pCtx.arc(10, 10, 1.5, 0, Math.PI * 2);
-      pCtx.fill();
-    } else if (kind === 3) {
-      pCtx.beginPath();
-      pCtx.moveTo(0, 6);
-      pCtx.lineTo(12, 6);
-      pCtx.stroke();
-    } else if (kind === 4) {
-      pCtx.beginPath();
-      pCtx.moveTo(0, 0);
-      pCtx.lineTo(12, 12);
-      pCtx.stroke();
-    }
-    return pCtx.createPattern(pCanvas, 'repeat') || baseColor;
-  }
-
   function getChartTokens() {
     return {
       series: [
         cssVar('--chart-1', '#0B6E6E'),
-        cssVar('--chart-2', '#8A5A00'),
-        cssVar('--chart-3', '#1D4F91'),
-        cssVar('--chart-4', '#7A3E7A'),
         cssVar('--chart-5', '#4B5B6B'),
+        cssVar('--chart-3', '#1D4F91'),
+        cssVar('--chart-2', '#8A5A00'),
+        cssVar('--chart-4', '#7A3E7A'),
       ],
-      gridColor: cssVar('--chart-grid', '#CBD5DE'),
+      gridColor: cssVar('--chart-grid', 'rgba(11, 22, 32, 0.08)'),
       tickColor: cssVar('--chart-tick', '#4B5B6B'),
       surfaceColor: cssVar('--surface', '#FFFFFF'),
       surfaceRaised: cssVar('--surface-raised', '#FFFFFF'),
       textColor: cssVar('--text', '#0B1620'),
       text2Color: cssVar('--text-2', '#334455'),
-      dangerColor: cssVar('--danger-text', '#B42318'),
-      successColor: cssVar('--success-text', '#14663B'),
     };
   }
 
@@ -117,8 +82,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!budgets || !budgets.length) {
       listContainer.innerHTML =
         '<div class="empty-state py-4">' +
-        '<div class="empty-state-icon"><i class="bi bi-wallet2" aria-hidden="true"></i></div>' +
-        '<p class="mb-0 fw-medium">No monthly budgets set yet — pick a category above to set a comfortable monthly cap.</p>' +
+        '<p class="mb-0 text-muted-token">No monthly budgets set yet</p>' +
         '</div>';
       return;
     }
@@ -139,8 +103,8 @@ document.addEventListener('DOMContentLoaded', function () {
       var statusLabel = b.overspent
         ? 'Over by ' + formatCurrency(Math.abs(b.remaining))
         : b.percent >= 80
-        ? 'Getting Close'
-        : 'Looking Good';
+        ? 'Near limit'
+        : 'On track';
       var catEncoded = encodeURIComponent(b.category);
 
       html +=
@@ -148,9 +112,9 @@ document.addEventListener('DOMContentLoaded', function () {
         '  <div class="surface-sunken p-3 h-100">' +
         '    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">' +
         '      <div>' +
-        '        <div class="fw-semibold text-main">' + escapeHtml(b.category) + '</div>' +
-        '        <div class="small text-muted-token num-tabular">' +
-                   formatCurrency(b.spent) + ' spent of ' + formatCurrency(b.limit) +
+        '        <div class="fw-medium text-main">' + escapeHtml(b.category) + '</div>' +
+        '        <div class="small text-muted-token ledger-amount">' +
+                   formatCurrency(b.spent) + ' of ' + formatCurrency(b.limit) +
         '        </div>' +
         '      </div>' +
         '      <div class="d-flex align-items-center gap-2">' +
@@ -206,11 +170,11 @@ document.addEventListener('DOMContentLoaded', function () {
               showToast('Removed budget for ' + catName, 'success');
               loadReportsData();
             } else {
-              showToast(res.error || 'Could not remove budget.', 'danger');
+              showToast(res.error || 'Could not remove budget', 'danger');
             }
           })
           .catch(function () {
-            showToast('Network error deleting budget.', 'danger');
+            showToast('Network error deleting budget', 'danger');
           });
       });
     });
@@ -220,10 +184,11 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!data || typeof Chart === 'undefined') return;
     var tokens = getChartTokens();
 
-    Chart.defaults.font.family = "'DM Sans', system-ui, -apple-system, sans-serif";
-    Chart.defaults.font.size = 12.5;
+    Chart.defaults.font.family = "'JetBrains Mono', 'DM Sans', sans-serif";
+    Chart.defaults.font.size = 12;
     Chart.defaults.color = tokens.tickColor;
 
+    var animDuration = reducedMotion ? 0 : 220;
     var tooltipConfig = {
       backgroundColor: tokens.surfaceRaised,
       titleColor: tokens.textColor,
@@ -234,88 +199,35 @@ document.addEventListener('DOMContentLoaded', function () {
       cornerRadius: 8,
     };
 
-    // 1. Category Pie / Doughnut Chart (color + pattern fills + percentage labels)
-    var pieEl = document.getElementById('pieCategoryChart');
-    if (pieEl && data.pie) {
-      if (pieChartInstance) pieChartInstance.destroy();
-      var pieTotal = (data.pie.data || []).reduce(function (a, b) { return a + (Number(b) || 0); }, 0);
-      var pieBg = (data.pie.labels || []).map(function (_, idx) {
-        var base = tokens.series[idx % tokens.series.length];
-        return createPattern(base, idx % 5);
-      });
-      var pieLabels = (data.pie.labels || []).map(function (label, idx) {
-        var val = Number(data.pie.data[idx]) || 0;
-        var pct = pieTotal > 0 ? Math.round((val / pieTotal) * 100) : 0;
-        return label + ' (' + pct + '%)';
-      });
-
-      pieChartInstance = new Chart(pieEl.getContext('2d'), {
-        type: 'doughnut',
-        data: {
-          labels: pieLabels,
-          datasets: [{
-            data: data.pie.data,
-            backgroundColor: pieBg,
-            borderColor: tokens.surfaceColor,
-            borderWidth: 2,
-            hoverOffset: 8,
-          }],
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          cutout: '62%',
-          plugins: {
-            legend: {
-              position: 'bottom',
-              labels: {
-                color: tokens.textColor,
-                usePointStyle: true,
-                padding: 14,
-                font: { size: 12.5, weight: '500' },
-              },
-            },
-            tooltip: Object.assign({}, tooltipConfig, {
-              callbacks: {
-                label: function (ctx) {
-                  return ' ' + ctx.label + ': ' + formatCurrency(ctx.parsed);
-                },
-              },
-            }),
-          },
-        },
-      });
-    }
-
-    // 2. Daily Spending Line Chart
+    // 1. Primary Hero Trend Chart — Daily Spending Velocity
     var lineEl = document.getElementById('lineDailyChart');
     if (lineEl && data.line) {
       if (lineChartInstance) lineChartInstance.destroy();
-      var lCtx = lineEl.getContext('2d');
       var primaryStroke = tokens.series[0];
 
-      lineChartInstance = new Chart(lCtx, {
+      lineChartInstance = new Chart(lineEl.getContext('2d'), {
         type: 'line',
         data: {
           labels: data.line.labels,
           datasets: [{
-            label: 'Daily Spend',
+            label: 'Daily spend',
             data: data.line.data,
             borderColor: primaryStroke,
-            backgroundColor: primaryStroke + '22',
-            borderWidth: 2.5,
+            backgroundColor: primaryStroke + '18',
+            borderWidth: 2,
             fill: true,
-            tension: 0.35,
+            tension: 0.25,
             pointBackgroundColor: tokens.surfaceColor,
             pointBorderColor: primaryStroke,
-            pointBorderWidth: 2,
-            pointRadius: 3,
-            pointHoverRadius: 6,
+            pointBorderWidth: 1.5,
+            pointRadius: 2.5,
+            pointHoverRadius: 5,
           }],
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          animation: { duration: animDuration },
           plugins: {
             legend: { display: false },
             tooltip: Object.assign({}, tooltipConfig, {
@@ -328,6 +240,7 @@ document.addEventListener('DOMContentLoaded', function () {
             y: {
               beginAtZero: true,
               grid: { color: tokens.gridColor },
+              border: { display: false },
               ticks: {
                 color: tokens.tickColor,
                 callback: function (v) { return (window.CURRENCY_SYMBOL || '$') + v; },
@@ -335,6 +248,7 @@ document.addEventListener('DOMContentLoaded', function () {
             },
             x: {
               grid: { display: false },
+              border: { display: false },
               ticks: { color: tokens.tickColor, maxTicksLimit: 10 },
             },
           },
@@ -342,7 +256,68 @@ document.addEventListener('DOMContentLoaded', function () {
       });
     }
 
-    // 3. Monthly Income vs Spending Bar Chart
+    // 2. Category Share Donut (filtered to non-zero categories; borderWidth 0 on 1 slice to avoid notch)
+    var pieEl = document.getElementById('pieCategoryChart');
+    if (pieEl && data.pie) {
+      if (pieChartInstance) pieChartInstance.destroy();
+      var nonZero = [];
+      (data.pie.labels || []).forEach(function (label, idx) {
+        var val = Number(data.pie.data[idx]) || 0;
+        if (val > 0) nonZero.push({ label: label, value: val });
+      });
+
+      var pieLabelsRaw = nonZero.length ? nonZero : [{ label: 'No spend yet', value: 1 }];
+      var pieTotal = nonZero.reduce(function (s, x) { return s + x.value; }, 0);
+      var pieLabels = pieLabelsRaw.map(function (item) {
+        if (!pieTotal) return item.label;
+        var pct = Math.round((item.value / pieTotal) * 100);
+        return item.label + ' (' + pct + '%)';
+      });
+      var pieData = pieLabelsRaw.map(function (item) { return item.value; });
+      var pieColors = pieLabelsRaw.map(function (_, idx) {
+        return pieTotal ? tokens.series[idx % tokens.series.length] : tokens.gridColor;
+      });
+
+      pieChartInstance = new Chart(pieEl.getContext('2d'), {
+        type: 'doughnut',
+        data: {
+          labels: pieLabels,
+          datasets: [{
+            data: pieData,
+            backgroundColor: pieColors,
+            borderColor: tokens.surfaceColor,
+            borderWidth: pieData.length <= 1 ? 0 : 2,
+            hoverOffset: 4,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: animDuration },
+          cutout: '68%',
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: {
+                color: tokens.text2Color,
+                usePointStyle: true,
+                padding: 12,
+                font: { size: 12, family: "'DM Sans', sans-serif" },
+              },
+            },
+            tooltip: Object.assign({}, tooltipConfig, {
+              callbacks: {
+                label: function (ctx) {
+                  return pieTotal ? (' ' + ctx.label + ': ' + formatCurrency(ctx.parsed)) : ' No spending logged this month';
+                },
+              },
+            }),
+          },
+        },
+      });
+    }
+
+    // 3. 6-Month Comparison Bars (teal accent for Expenses, quiet neutral step for Income)
     var barEl = document.getElementById('barMonthlyChart');
     if (barEl && data.bar) {
       if (barChartInstance) barChartInstance.destroy();
@@ -350,16 +325,16 @@ document.addEventListener('DOMContentLoaded', function () {
         label: 'Expenses',
         data: data.bar.data,
         backgroundColor: tokens.series[0],
-        borderRadius: 6,
-        maxBarThickness: 32,
+        borderRadius: 4,
+        maxBarThickness: 28,
       }];
       if (Array.isArray(data.bar.income)) {
         datasets.push({
           label: 'Income',
           data: data.bar.income,
-          backgroundColor: createPattern(tokens.series[1], 1),
-          borderRadius: 6,
-          maxBarThickness: 32,
+          backgroundColor: tokens.series[1],
+          borderRadius: 4,
+          maxBarThickness: 28,
         });
       }
 
@@ -372,10 +347,16 @@ document.addEventListener('DOMContentLoaded', function () {
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          animation: { duration: animDuration },
           plugins: {
             legend: {
               position: 'top',
-              labels: { color: tokens.textColor, usePointStyle: true },
+              align: 'end',
+              labels: {
+                color: tokens.text2Color,
+                usePointStyle: true,
+                font: { size: 12, family: "'DM Sans', sans-serif" },
+              },
             },
             tooltip: Object.assign({}, tooltipConfig, {
               callbacks: {
@@ -389,6 +370,7 @@ document.addEventListener('DOMContentLoaded', function () {
             y: {
               beginAtZero: true,
               grid: { color: tokens.gridColor },
+              border: { display: false },
               ticks: {
                 color: tokens.tickColor,
                 callback: function (v) { return (window.CURRENCY_SYMBOL || '$') + v; },
@@ -396,6 +378,7 @@ document.addEventListener('DOMContentLoaded', function () {
             },
             x: {
               grid: { display: false },
+              border: { display: false },
               ticks: { color: tokens.tickColor },
             },
           },

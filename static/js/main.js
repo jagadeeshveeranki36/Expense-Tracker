@@ -1,11 +1,10 @@
 /**
  * Expense Tracker UI Interactions
- * - Modals (open, close X/Cancel/Esc/Backdrop, focus restore)
- * - Accessible Toast Notifications with Bootstrap Icons (no emojis)
- * - Mobile Sidebar Navigation + Bottom Nav sync
- * - Live Password Strength & Rule Checklist
- * - Live Username / Email Availability Validation
- * - Captcha Refresh, Live Currency Preview, Avatar Picker, Quick Budget Edit
+ * - Accessible modals (open, close X/Cancel/Esc/Backdrop, focus restore)
+ * - Toast notifications using Bootstrap Icons
+ * - Mobile sidebar drawer & bottom nav sync
+ * - Password strength meter, show/hide toggle, live format validation
+ * - Quick-fill everyday chips, live currency preview, quick budget POST, shortcuts
  */
 (function () {
   var lastFocusedBeforeModal = null;
@@ -36,7 +35,7 @@
     var left = document.createElement('div');
     left.className = 'd-flex align-items-start gap-2';
     var icon = document.createElement('i');
-    icon.className = 'bi ' + iconClass + ' fs-5 flex-shrink-0';
+    icon.className = 'bi ' + iconClass + ' flex-shrink-0';
     icon.setAttribute('aria-hidden', 'true');
     var msgSpan = document.createElement('span');
     msgSpan.textContent = message;
@@ -54,10 +53,10 @@
 
     function dismiss() {
       toast.style.opacity = '0';
-      toast.style.transform = 'translateY(-6px)';
+      toast.style.transform = 'translateY(6px)';
       setTimeout(function () {
         if (toast.parentNode) toast.parentNode.removeChild(toast);
-      }, 220);
+      }, 200);
     }
 
     closeBtn.addEventListener('click', dismiss);
@@ -98,13 +97,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
-    // 0. Time-of-day friendly greeting + quick-fill expense chips
-    var greetingEl = document.getElementById('time-greeting');
-    if (greetingEl) {
-      var hour = new Date().getHours();
-      greetingEl.textContent = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-    }
-
+    // 1. Quick-fill suggestion chips in Quick-Add modal
     document.querySelectorAll('.quick-fill-chip').forEach(function (chip) {
       chip.addEventListener('click', function () {
         var descEl = document.getElementById('quick_description');
@@ -116,22 +109,20 @@
       });
     });
 
-    // 1. Existing server-rendered flash toasts
+    // 2. Existing server-rendered flash toasts
     document.querySelectorAll('#toast-container .toast-custom').forEach(function (t) {
       var closeBtn = t.querySelector('.toast-close-btn');
       var dismiss = function () {
         t.style.opacity = '0';
         setTimeout(function () {
           if (t.parentNode) t.parentNode.removeChild(t);
-        }, 220);
+        }, 200);
       };
       if (closeBtn) closeBtn.addEventListener('click', dismiss);
       setTimeout(dismiss, 5000);
     });
 
-    // 2. Animated KPI Counters (respects prefers-reduced-motion)
-    var reducedMotion =
-      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // 3. Display KPI figures cleanly at exact values (no mid-tween jitter)
     document.querySelectorAll('.animate-counter').forEach(function (el) {
       var target = parseFloat(el.getAttribute('data-target') || el.textContent.replace(/[^0-9.-]/g, ''));
       if (isNaN(target)) return;
@@ -140,42 +131,20 @@
       var decimals = el.getAttribute('data-decimals') !== null
         ? parseInt(el.getAttribute('data-decimals'), 10)
         : 2;
-
-      if (reducedMotion) {
-        el.textContent = prefix + target.toLocaleString(undefined, {
-          minimumFractionDigits: decimals,
-          maximumFractionDigits: decimals,
-        }) + suffix;
-        return;
-      }
-
-      var duration = 650;
-      var start = performance.now();
-      function frame(now) {
-        var p = Math.min((now - start) / duration, 1);
-        var eased = 1 - Math.pow(1 - p, 3);
-        var cur = target * eased;
-        el.textContent = prefix + cur.toLocaleString(undefined, {
-          minimumFractionDigits: decimals,
-          maximumFractionDigits: decimals,
-        }) + suffix;
-        if (p < 1) requestAnimationFrame(frame);
-      }
-      requestAnimationFrame(frame);
+      el.textContent = prefix + target.toLocaleString(undefined, {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      }) + suffix;
     });
 
-    // 3. Modals (#expenseModal & #confirmDeleteModal)
+    // 4. Modals (#expenseModal & #confirmDeleteModal)
     var expenseModal = document.getElementById('expenseModal');
     if (expenseModal) {
       document.querySelectorAll('.open-add-expense-modal').forEach(function (trigger) {
-        trigger.addEventListener('click', function () {
-          openModal(expenseModal);
-        });
+        trigger.addEventListener('click', function () { openModal(expenseModal); });
       });
       expenseModal.querySelectorAll('.close-expense-modal').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          closeModal(expenseModal);
-        });
+        btn.addEventListener('click', function () { closeModal(expenseModal); });
       });
       expenseModal.addEventListener('click', function (e) {
         if (e.target === expenseModal) closeModal(expenseModal);
@@ -193,7 +162,7 @@
           e.preventDefault();
           deleteFormTarget = form;
           if (itemNameSpan) {
-            itemNameSpan.textContent = form.getAttribute('data-item-label') || 'this expense';
+            itemNameSpan.textContent = form.getAttribute('data-item-label') || 'this entry';
           }
           openModal(deleteModal);
         });
@@ -206,16 +175,14 @@
       }
 
       deleteModal.querySelectorAll('.close-delete-modal').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          closeModal(deleteModal);
-        });
+        btn.addEventListener('click', function () { closeModal(deleteModal); });
       });
       deleteModal.addEventListener('click', function (e) {
         if (e.target === deleteModal) closeModal(deleteModal);
       });
     }
 
-    // 4. Mobile Sidebar Drawer
+    // 5. Mobile sidebar drawer
     var sidebar = document.getElementById('sidebar-navigation');
     var sidebarOpenBtn = document.getElementById('sidebar-mobile-toggle');
     var sidebarCloseBtn = document.getElementById('sidebar-mobile-close');
@@ -233,14 +200,10 @@
         setSidebarOpen(!(sidebar && sidebar.classList.contains('mobile-open')));
       });
     }
-    if (sidebarCloseBtn) {
-      sidebarCloseBtn.addEventListener('click', function () { setSidebarOpen(false); });
-    }
-    if (sidebarBackdrop) {
-      sidebarBackdrop.addEventListener('click', function () { setSidebarOpen(false); });
-    }
+    if (sidebarCloseBtn) sidebarCloseBtn.addEventListener('click', function () { setSidebarOpen(false); });
+    if (sidebarBackdrop) sidebarBackdrop.addEventListener('click', function () { setSidebarOpen(false); });
 
-    // 5. Password Show/Hide Toggles
+    // 6. Password visibility toggles
     document.querySelectorAll('.password-toggle-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var group = btn.closest('.input-group');
@@ -251,13 +214,11 @@
         btn.setAttribute('aria-pressed', String(show));
         btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
         var icon = btn.querySelector('i');
-        if (icon) {
-          icon.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
-        }
+        if (icon) icon.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
       });
     });
 
-    // 6. Password Strength & Live Policy Checklist
+    // 7. Password strength & rule checklist
     function bindStrengthMeter(inputId) {
       var input = document.getElementById(inputId);
       if (!input) return;
@@ -280,9 +241,7 @@
           if (el) {
             el.classList.toggle('met', rules[k]);
             var ic = el.querySelector('i');
-            if (ic) {
-              ic.className = rules[k] ? 'bi bi-check-circle-fill' : 'bi bi-circle';
-            }
+            if (ic) ic.className = rules[k] ? 'bi bi-check-circle-fill' : 'bi bi-circle';
           }
         });
 
@@ -297,7 +256,7 @@
         if (text) {
           if (!val) text.textContent = '';
           else if (score <= 2) text.textContent = 'Weak password';
-          else if (score <= 4) text.textContent = 'Almost strong';
+          else if (score <= 4) text.textContent = 'Almost there';
           else text.textContent = 'Strong password';
         }
       });
@@ -306,7 +265,7 @@
     bindStrengthMeter('register-password');
     bindStrengthMeter('password-profile');
 
-    // 7. Live Username & Email Format Validation (client-side, zero network 404s)
+    // 8. Live client-side format validation
     function bindFormatValidation(inputId, feedbackId, kind, currentValue) {
       var input = document.getElementById(inputId);
       var feedback = document.getElementById(feedbackId);
@@ -330,10 +289,9 @@
             feedback.className = 'small mt-1 text-danger-token fw-medium';
           }
         } else if (kind === 'email') {
-          var validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
-          if (validEmail) {
+          if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
             input.classList.add('field-valid-border');
-            feedback.textContent = 'Valid email format';
+            feedback.textContent = 'Valid email';
             feedback.className = 'small mt-1 text-success-token fw-medium';
           } else {
             input.classList.add('field-invalid-border');
@@ -348,14 +306,10 @@
     bindFormatValidation('register-email', 'email-availability-feedback', 'email', null);
     var curUserEl = document.getElementById('username-profile');
     var curEmailEl = document.getElementById('email-profile');
-    if (curUserEl) {
-      bindFormatValidation('username-profile', 'profile-username-feedback', 'username', curUserEl.getAttribute('data-initial'));
-    }
-    if (curEmailEl) {
-      bindFormatValidation('email-profile', 'profile-email-feedback', 'email', curEmailEl.getAttribute('data-initial'));
-    }
+    if (curUserEl) bindFormatValidation('username-profile', 'profile-username-feedback', 'username', curUserEl.getAttribute('data-initial'));
+    if (curEmailEl) bindFormatValidation('email-profile', 'profile-email-feedback', 'email', curEmailEl.getAttribute('data-initial'));
 
-    // 8. Avatar Preset Grid & 2MB Upload Preview
+    // 9. Avatar preset grid & 2MB upload preview
     var avatarInputHidden = document.getElementById('profile_pic_input');
     var avatarDisplayImg = document.getElementById('selected-avatar-display');
     var avatarFileUpload = document.getElementById('avatar_file');
@@ -380,7 +334,7 @@
         var file = avatarFileUpload.files && avatarFileUpload.files[0];
         if (!file) return;
         if (file.size > 2 * 1024 * 1024) {
-          showToast('Avatar image must be 2 MB or smaller.', 'warning');
+          showToast('Image must be 2 MB or smaller', 'warning');
           avatarFileUpload.value = '';
           return;
         }
@@ -392,28 +346,7 @@
       });
     }
 
-    // 9. Captcha Refresh
-    document.querySelectorAll('.captcha-refresh-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var url = btn.getAttribute('data-captcha-url') || '/auth/refresh-captcha';
-        fetch(url)
-          .then(function (r) { return r.json(); })
-          .then(function (data) {
-            var lbl = document.querySelector('.captcha-label');
-            if (lbl && data.question) lbl.textContent = data.question;
-            var ans = document.getElementById('security_answer');
-            if (ans) {
-              ans.value = '';
-              ans.focus();
-            }
-          })
-          .catch(function () {
-            showToast('Could not refresh challenge.', 'danger');
-          });
-      });
-    });
-
-    // 10. Live Client-Side Search in Ledger
+    // 10. Live client-side search in Spending Log
     var liveSearch = document.getElementById('client-live-search');
     if (liveSearch) {
       liveSearch.addEventListener('input', function () {
@@ -425,7 +358,7 @@
       });
     }
 
-    // 11. Live Currency Conversion Preview (#expenseModal & #edit-expense-form)
+    // 11. Live currency conversion preview
     document.querySelectorAll('form').forEach(function (form) {
       var preview = form.querySelector('.live-currency-preview');
       if (!preview) return;
@@ -448,7 +381,7 @@
         preview.textContent =
           'Approx. ' + (window.CURRENCY_SYMBOL || '') +
           converted.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
-          ' ' + targetCur + ' in your profile currency';
+          ' ' + targetCur + ' in your home currency';
         preview.classList.add('visible');
       }
 
@@ -478,7 +411,7 @@
         var cat = qCat ? qCat.value : '';
         var limit = parseFloat(qLimit ? qLimit.value : '');
         if (!cat || isNaN(limit) || limit <= 0) {
-          showToast('Enter a valid positive budget limit.', 'warning');
+          showToast('Enter a valid positive budget limit', 'warning');
           return;
         }
         fetch('/api/budgets', {
@@ -492,19 +425,19 @@
           .then(function (r) { return r.json(); })
           .then(function (res) {
             if (res.success) {
-              showToast('Budget updated for ' + cat + '. Reloading overview...', 'success');
-              setTimeout(function () { window.location.reload(); }, 450);
+              showToast('Budget updated for ' + cat, 'success');
+              setTimeout(function () { window.location.reload(); }, 400);
             } else {
-              showToast(res.error || 'Could not update budget.', 'danger');
+              showToast(res.error || 'Could not update budget', 'danger');
             }
           })
           .catch(function () {
-            showToast('Network error saving budget.', 'danger');
+            showToast('Network error saving budget', 'danger');
           });
       });
     }
 
-    // 13. Global Keyboard Shortcuts ('/' search, 'Escape' closes modals/sidebar)
+    // 13. Global keyboard shortcuts ('/' search, 'Escape' closes modals/sidebar)
     document.addEventListener('keydown', function (e) {
       var tag = (document.activeElement && document.activeElement.tagName) || '';
       var typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
