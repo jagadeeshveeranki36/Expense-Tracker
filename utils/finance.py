@@ -216,10 +216,13 @@ def month_date_bounds(year, month):
 
 
 def sanitize_spreadsheet_cell(value):
-    """Neutralizes CSV/Excel formula injection payloads starting with =, +, -, @, tab, or CR."""
+    """Neutralizes CSV/Excel formula injection payloads starting with =, +, -, @, tab, CR, or LF."""
     if not isinstance(value, str):
         return value
-    if value and value[0] in ('=', '+', '-', '@', '\t', '\r'):
+    stripped = value.lstrip(' \t\r\n')
+    if (value and value[0] in ('=', '+', '-', '@', '\t', '\r', '\n')) or (
+        stripped and stripped[0] in ('=', '+', '-', '@')
+    ):
         return "'" + value
     return value
 

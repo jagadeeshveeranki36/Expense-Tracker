@@ -9,7 +9,7 @@ from services.budget_service import BudgetService
 from services.dashboard_service import DashboardService
 from services.expense_service import ExpenseService
 from utils.finance import get_current_rates, get_exchange_rates_snapshot
-from utils.schemas import BudgetSetSchema, ExpenseCreateSchema, ExpenseUpdateSchema
+from utils.schemas import BudgetSetSchema, ExpenseCreateSchema, ExpenseUpdateSchema, extract_json_dict
 
 api_bp = Blueprint('api', __name__)
 
@@ -48,9 +48,11 @@ def get_expenses():
 @login_required
 def create_expense_api():
     """REST API: Add a new expense validated via Pydantic."""
-    raw = request.get_json(silent=True) or {}
     try:
+        raw = extract_json_dict(request)
         payload = ExpenseCreateSchema(**raw)
+    except ValueError as exc:
+        return jsonify({'error': 'Validation failed', 'message': str(exc)}), 400
     except ValidationError as exc:
         return _pydantic_error_response(exc)
 
@@ -74,9 +76,11 @@ def create_expense_api():
 @login_required
 def update_expense_api(id: int):
     """REST API: Update an existing expense validated via Pydantic."""
-    raw = request.get_json(silent=True) or {}
     try:
+        raw = extract_json_dict(request)
         payload = ExpenseUpdateSchema(**raw)
+    except ValueError as exc:
+        return jsonify({'error': 'Validation failed', 'message': str(exc)}), 400
     except ValidationError as exc:
         return _pydantic_error_response(exc)
 
@@ -125,9 +129,11 @@ def list_budgets():
 @login_required
 def set_budget():
     """Allows setting category-specific monthly budgets validated via Pydantic."""
-    raw = request.get_json(silent=True) or {}
     try:
+        raw = extract_json_dict(request)
         payload = BudgetSetSchema(**raw)
+    except ValueError as exc:
+        return jsonify({'error': 'Validation failed', 'message': str(exc)}), 400
     except ValidationError as exc:
         return _pydantic_error_response(exc)
 

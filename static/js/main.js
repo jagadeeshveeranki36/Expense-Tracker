@@ -232,7 +232,7 @@
           upper: /[A-Z]/.test(val),
           lower: /[a-z]/.test(val),
           number: /[0-9]/.test(val),
-          symbol: /[^A-Za-z0-9]/.test(val),
+          symbol: /[^A-Za-z0-9\s]/.test(val),
         };
         var score = 0;
         Object.keys(rules).forEach(function (k) {

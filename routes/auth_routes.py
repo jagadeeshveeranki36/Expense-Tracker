@@ -65,7 +65,7 @@ def generate_security_challenge() -> str:
 
 
 def _is_safe_redirect(target: str | None) -> bool:
-    if not target:
+    if not target or '\\' in target or '\r' in target or '\n' in target or target.startswith('//'):
         return False
     parsed = urlparse(target)
     return not parsed.scheme and not parsed.netloc and target.startswith('/')
@@ -305,6 +305,10 @@ def profile():
 
         if len(username) < 3 or len(username) > 30:
             flash('Username must be between 3 and 30 characters.', 'danger')
+            return redirect(url_for('auth.profile'))
+
+        if '@' not in email or '.' not in email.split('@')[-1] or len(email) > 120:
+            flash('Please enter a valid email address.', 'danger')
             return redirect(url_for('auth.profile'))
 
         if currency not in rates:

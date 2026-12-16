@@ -11,7 +11,7 @@ class ExpenseForm(FlaskForm):
     """Form to add or edit an expense record."""
     amount = DecimalField('Amount', validators=[
         DataRequired(message="Amount is required"),
-        NumberRange(min=0.01, message="Amount must be positive")
+        NumberRange(min=0.01, max=1000000000, message="Amount must be between 0.01 and 1,000,000,000")
     ], places=2)
 
     currency = SelectField('Currency', choices=CURRENCY_CHOICES, default='INR', validators=[

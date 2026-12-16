@@ -62,16 +62,13 @@ def validate_password_complexity(password):
         return 'Password must contain at least one uppercase letter.'
     if not re.search(r"[0-9]", password):
         return 'Password must contain at least one number.'
-    if not re.search(r"[!@#$%^&*(),.?\":{}|<>_]", password):
+    if not re.search(r"[^A-Za-z0-9\s]", password):
         return 'Password must contain at least one special character.'
     return None
 
 
 def get_client_ip():
-    """Returns client IP address safely."""
-    forwarded = request.headers.get('X-Forwarded-For', '')
-    if forwarded:
-        return forwarded.split(',')[0].strip()[:64]
+    """Returns client IP resolved safely via WSGI ProxyFix without trusting raw X-Forwarded-For."""
     return (request.remote_addr or '127.0.0.1')[:64]
 
 

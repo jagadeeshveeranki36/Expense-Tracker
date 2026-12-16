@@ -6,7 +6,9 @@ from datetime import datetime
 import jwt
 from flask import Blueprint, current_app, g, jsonify, request, send_file, session
 from flask_login import login_user, logout_user
+from flask_wtf.csrf import validate_csrf
 from pydantic import ValidationError
+from wtforms import ValidationError as WTFValidationError
 
 from models.user import User
 from repositories.expense_repository import ExpenseRepository
@@ -50,6 +52,7 @@ from utils.schemas import (
     SavingsGoalUpdateSchema,
     TagCreateSchema,
     VerifyEmailSchema,
+    extract_json_dict,
 )
 from utils.security import (
     check_login_lockout,
@@ -61,6 +64,39 @@ from utils.security import (
 )
 
 api_v1_bp = Blueprint('api_v1', __name__, url_prefix='/api/v1')
+
+_PUBLIC_STATELESS_V1_ENDPOINTS = {
+    'api_v1.register_v1',
+    'api_v1.login_v1',
+    'api_v1.refresh_v1',
+    'api_v1.verify_email_v1',
+    'api_v1.forgot_password_v1',
+    'api_v1.reset_password_v1',
+}
+
+
+@api_v1_bp.before_request
+def _protect_cookie_v1_mutations():
+    """Require CSRF token on unsafe /api/v1 requests using cookie auth instead of Bearer JWT."""
+    if request.method not in {'POST', 'PUT', 'PATCH', 'DELETE'}:
+        return None
+    if current_app.config.get('TESTING') or not current_app.config.get('WTF_CSRF_ENABLED', True):
+        return None
+    if request.endpoint in _PUBLIC_STATELESS_V1_ENDPOINTS:
+        return None
+    auth_header = request.headers.get('Authorization', '').strip()
+    if auth_header.lower().startswith('bearer '):
+        return None
+    csrf_tok = (
+        request.headers.get('X-CSRFToken')
+        or request.headers.get('X-CSRF-Token')
+        or request.form.get('csrf_token')
+    )
+    try:
+        validate_csrf(csrf_tok)
+    except WTFValidationError:
+        return _error_response('CSRFError', 'CSRF token missing or invalid for cookie-authenticated request.', 400)
+    return None
 
 
 def _error_response(error: str, message: str, status: int = 400, details: object = None):
@@ -76,6 +112,17 @@ def _pydantic_error(exc: ValidationError):
         for err in exc.errors()
     ]
     return _error_response('ValidationError', 'Request validation failed.', 400, details=details)
+
+
+def _parse_body(schema_cls):
+    """Parses JSON dict body into a Pydantic schema or returns a 400 error tuple."""
+    try:
+        raw = extract_json_dict(request)
+        return schema_cls(**raw), None
+    except ValueError as exc:
+        return None, _error_response('ValidationError', str(exc), 400)
+    except ValidationError as exc:
+        return None, _pydantic_error(exc)
 
 
 def _current_api_user() -> User:
@@ -116,11 +163,9 @@ def register_v1():
       400:
         description: Validation error
     """
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = RegisterApiSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(RegisterApiSchema)
+    if err:
+        return err
 
     try:
         user, _verify_token = AuthService.register_user(
@@ -160,11 +205,9 @@ def login_v1():
       429:
         description: Too many failed attempts
     """
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = LoginApiSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(LoginApiSchema)
+    if err:
+        return err
 
     email = payload.email.strip().lower()
     remaining = check_login_lockout(email)
@@ -223,11 +266,9 @@ def refresh_v1():
       401:
         description: Invalid or revoked refresh token
     """
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = RefreshTokenSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(RefreshTokenSchema)
+    if err:
+        return err
 
     try:
         decoded = decode_token(payload.refresh_token, expected_type='refresh')
@@ -251,8 +292,11 @@ def logout_v1():
     if hasattr(g, 'jwt_payload') and isinstance(g.jwt_payload, dict):
         revoke_token_payload(g.jwt_payload)
 
-    raw = request.get_json(silent=True) or {}
-    refresh_tok = (raw.get('refresh_token') or '').strip()
+    try:
+        raw = extract_json_dict(request)
+    except ValueError as exc:
+        return _error_response('ValidationError', str(exc), 400)
+    refresh_tok = str(raw.get('refresh_token') or '').strip()
     if refresh_tok:
         try:
             dec = decode_token(refresh_tok, expected_type='refresh')
@@ -275,11 +319,9 @@ def me_v1():
 @api_v1_bp.route('/auth/verify-email', methods=['POST'])
 def verify_email_v1():
     """Confirm user email ownership using signed token."""
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = VerifyEmailSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(VerifyEmailSchema)
+    if err:
+        return err
 
     try:
         user = AuthService.verify_email_token(payload.token)
@@ -292,11 +334,9 @@ def verify_email_v1():
 @limiter.limit("10 per minute")
 def forgot_password_v1():
     """Issue a password reset email if the account exists."""
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = ForgotPasswordSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(ForgotPasswordSchema)
+    if err:
+        return err
 
     AuthService.request_password_reset(payload.email, send_mail=True)
     return jsonify({
@@ -308,11 +348,9 @@ def forgot_password_v1():
 @api_v1_bp.route('/auth/reset-password', methods=['POST'])
 def reset_password_v1():
     """Reset account password with signed token."""
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = ResetPasswordSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(ResetPasswordSchema)
+    if err:
+        return err
 
     try:
         AuthService.confirm_password_reset(payload.token, payload.password)
@@ -326,11 +364,9 @@ def reset_password_v1():
 def update_profile_v1():
     """Update profile settings, display currency, bank label, or password."""
     user = _current_api_user()
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = ProfileUpdateSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(ProfileUpdateSchema)
+    if err:
+        return err
 
     if payload.username and payload.username.strip() != user.username:
         if UserRepository.get_by_username(payload.username.strip()):
@@ -403,11 +439,9 @@ def gdpr_export_v1():
 def delete_account_v1():
     """Permanently delete user account and all personal data after password verification."""
     user = _current_api_user()
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = DeleteAccountSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(DeleteAccountSchema)
+    if err:
+        return err
 
     deleted_id = user.id
     try:
@@ -443,7 +477,10 @@ def list_session_accounts_v1():
 @api_auth_required
 def switch_session_account_v1():
     """Switch active session user among linked accounts."""
-    raw = request.get_json(silent=True) or {}
+    try:
+        raw = extract_json_dict(request)
+    except ValueError as exc:
+        return _error_response('ValidationError', str(exc), 400)
     target_id = raw.get('user_id')
     ids = session.get('logged_in_user_ids', [])
     if not isinstance(target_id, int) or target_id not in ids:
@@ -460,7 +497,7 @@ def switch_session_account_v1():
 @api_auth_required
 def audit_logs_v1():
     """Return security audit trail entries for the authenticated user."""
-    limit = min(request.args.get('limit', 50, type=int), 200)
+    limit = min(max(request.args.get('limit', 50, type=int), 1), 200)
     return jsonify({'items': AuditService.list_for_user(_current_api_user().id, limit=limit)})
 
 
@@ -503,11 +540,9 @@ def list_expenses_v1():
 def create_expense_v1():
     """Create a new expense validated via Pydantic."""
     user = _current_api_user()
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = ExpenseCreateSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(ExpenseCreateSchema)
+    if err:
+        return err
 
     expense, overrun = ExpenseService.create_expense(
         user=user,
@@ -542,11 +577,9 @@ def get_expense_v1(expense_id: int):
 def update_expense_v1(expense_id: int):
     """Update an expense owned by the authenticated user."""
     user = _current_api_user()
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = ExpenseUpdateSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(ExpenseUpdateSchema)
+    if err:
+        return err
 
     try:
         expense, overrun = ExpenseService.update_expense(
@@ -653,11 +686,9 @@ def list_incomes_v1():
 @api_auth_required
 def create_income_v1():
     user = _current_api_user()
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = IncomeCreateSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(IncomeCreateSchema)
+    if err:
+        return err
 
     inc = IncomeService.create_income(
         user=user,
@@ -675,11 +706,9 @@ def create_income_v1():
 @api_auth_required
 def update_income_v1(income_id: int):
     user = _current_api_user()
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = IncomeUpdateSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(IncomeUpdateSchema)
+    if err:
+        return err
 
     try:
         inc = IncomeService.update_income(
@@ -725,11 +754,9 @@ def list_budgets_v1():
 @api_auth_required
 def set_budget_v1():
     user = _current_api_user()
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = BudgetSetSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(BudgetSetSchema)
+    if err:
+        return err
 
     b = BudgetService.set_budget(
         user=user,
@@ -785,11 +812,9 @@ def list_categories_v1():
 @api_auth_required
 def create_category_v1():
     user = _current_api_user()
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = CustomCategorySchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(CustomCategorySchema)
+    if err:
+        return err
 
     try:
         cat = CategoryTagService.create_custom_category(user.id, payload.name, payload.icon, payload.color)
@@ -802,11 +827,9 @@ def create_category_v1():
 @api_auth_required
 def update_category_v1(category_id: int):
     user = _current_api_user()
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = CustomCategorySchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(CustomCategorySchema)
+    if err:
+        return err
 
     try:
         cat = CategoryTagService.update_custom_category(user.id, category_id, payload.name, payload.icon, payload.color)
@@ -838,11 +861,9 @@ def list_tags_v1():
 @api_auth_required
 def create_tag_v1():
     user = _current_api_user()
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = TagCreateSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(TagCreateSchema)
+    if err:
+        return err
     tag = CategoryTagService.create_tag(user.id, payload.name, payload.color)
     return jsonify({'tag': tag.to_dict()}), 201
 
@@ -872,11 +893,9 @@ def list_recurring_v1():
 @api_auth_required
 def create_recurring_v1():
     user = _current_api_user()
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = RecurringCreateSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(RecurringCreateSchema)
+    if err:
+        return err
 
     item = RecurringService.create_recurring(
         user=user,
@@ -896,11 +915,9 @@ def create_recurring_v1():
 @api_auth_required
 def update_recurring_v1(recurring_id: int):
     user = _current_api_user()
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = RecurringUpdateSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(RecurringUpdateSchema)
+    if err:
+        return err
 
     try:
         item = RecurringService.update_recurring(
@@ -936,7 +953,10 @@ def delete_recurring_v1(recurring_id: int):
 def run_due_recurring_v1():
     """Manually trigger due recurring expense processing for the authenticated user."""
     user = _current_api_user()
-    raw = request.get_json(silent=True) or {}
+    try:
+        raw = extract_json_dict(request)
+    except ValueError as exc:
+        return _error_response('ValidationError', str(exc), 400)
     as_of_str = raw.get('as_of')
     as_of = None
     if as_of_str:
@@ -958,11 +978,9 @@ def list_goals_v1():
 @api_auth_required
 def create_goal_v1():
     user = _current_api_user()
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = SavingsGoalCreateSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(SavingsGoalCreateSchema)
+    if err:
+        return err
 
     goal = GoalService.create_goal(
         user=user,
@@ -982,11 +1000,9 @@ def create_goal_v1():
 @api_auth_required
 def update_goal_v1(goal_id: int):
     user = _current_api_user()
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = SavingsGoalUpdateSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(SavingsGoalUpdateSchema)
+    if err:
+        return err
 
     try:
         goal = GoalService.update_goal(
@@ -1009,11 +1025,9 @@ def update_goal_v1(goal_id: int):
 @api_auth_required
 def contribute_goal_v1(goal_id: int):
     user = _current_api_user()
-    raw = request.get_json(silent=True) or {}
-    try:
-        payload = GoalContributionSchema(**raw)
-    except ValidationError as exc:
-        return _pydantic_error(exc)
+    payload, err = _parse_body(GoalContributionSchema)
+    if err:
+        return err
 
     try:
         goal = GoalService.contribute(user, goal_id, payload.amount, payload.currency)

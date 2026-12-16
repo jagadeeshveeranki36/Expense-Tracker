@@ -1,11 +1,10 @@
-import re
-
 from flask_wtf import FlaskForm
 from wtforms import PasswordField, SelectField, StringField, SubmitField
 from wtforms.validators import DataRequired, Email, EqualTo, Length, Optional, ValidationError
 
 from models.user import User
-from utils.finance import CURRENCY_CHOICES, is_common_password
+from utils.finance import CURRENCY_CHOICES
+from utils.security import validate_password_complexity
 
 
 class RegisterForm(FlaskForm):
@@ -36,19 +35,9 @@ class RegisterForm(FlaskForm):
     submit = SubmitField('Create Account')
 
     def validate_password(self, password):
-        p = password.data or ''
-        if len(p) < 10:
-            raise ValidationError("Password must be at least 10 characters long.")
-        if is_common_password(p):
-            raise ValidationError("Password is too common. Please choose a stronger passphrase.")
-        if not re.search(r"[a-z]", p):
-            raise ValidationError("Password must contain at least one lowercase letter.")
-        if not re.search(r"[A-Z]", p):
-            raise ValidationError("Password must contain at least one uppercase letter.")
-        if not re.search(r"[0-9]", p):
-            raise ValidationError("Password must contain at least one number.")
-        if not re.search(r"[!@#$%^&*(),.?\":{}|<>_]", p):
-            raise ValidationError("Password must contain at least one special character.")
+        err = validate_password_complexity(password.data or '')
+        if err:
+            raise ValidationError(err)
 
     def validate_username(self, username):
         user = User.query.filter_by(username=username.data.strip()).first()

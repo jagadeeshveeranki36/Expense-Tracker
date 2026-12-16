@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block title %}Too many requests — Expense Tracker{% endblock %}
+
+{% block visitor_content %}
+<section class="auth-stage">
+  <div class="auth-card text-center reveal-up">
+    <div class="kpi-label text-warning-token mb-2">Error 429</div>
+    <h1 class="h2 mb-2">Too many requests</h1>
+    <p class="text-secondary-token mb-4">Please wait a short moment before trying again.</p>
+    <a href="{{ url_for('dashboard.index') if current_user.is_authenticated else url_for('dashboard.landing') }}" class="btn btn-accent">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
+      <span>Return home</span>
+    </a>
+  </div>
+</section>
+{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+  <div class="surface-card p-5 mx-auto text-center" style="max-width: 480px;">
+    <div class="kpi-label text-warning-token mb-2">Error 429</div>
+    <h1 class="h2 mb-2">Too many requests</h1>
+    <p class="text-secondary-token mb-4">Please wait a short moment before trying again.</p>
+    <a href="{{ url_for('dashboard.index') }}" class="btn btn-accent">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
+      <span>Back to overview</span>
+    </a>
+  </div>
+</div>
+{% endblock %}

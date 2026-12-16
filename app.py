@@ -26,11 +26,19 @@ from utils.security import configure_structured_logging, get_captcha_context, li
 def create_app(config_name='dev'):
     """Application factory building the Flask stack."""
     app = Flask(__name__)
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
-
     config_class = config_by_name.get(config_name, config_by_name['default'])
     config_class.validate()
     app.config.from_object(config_class)
+
+    proxy_count = app.config.get('TRUSTED_PROXY_COUNT', 1)
+    if proxy_count > 0:
+        app.wsgi_app = ProxyFix(
+            app.wsgi_app,
+            x_for=proxy_count,
+            x_proto=proxy_count,
+            x_host=proxy_count,
+            x_prefix=proxy_count,
+        )
 
     configure_structured_logging(app)
 
@@ -38,7 +46,9 @@ def create_app(config_name='dev'):
     db.init_app(app)
     Bcrypt(app)
     Migrate(app, db)
-    CORS(app, resources={r"/api/*": {"origins": "*"}})
+    cors_origins = app.config.get('CORS_ORIGINS', [])
+    if cors_origins:
+        CORS(app, resources={r"/api/*": {"origins": cors_origins}})
     limiter.init_app(app)
     mail.init_app(app)
 
@@ -49,7 +59,11 @@ def create_app(config_name='dev'):
 
     @login_manager.user_loader
     def load_user(user_id):
-        return db.session.get(User, int(user_id))
+        try:
+            uid = int(user_id)
+        except (TypeError, ValueError):
+            return None
+        return db.session.get(User, uid)
 
     @login_manager.unauthorized_handler
     def handle_unauthorized():
@@ -240,6 +254,18 @@ def create_app(config_name='dev'):
 
         return response
 
+    @app.errorhandler(400)
+    def bad_request(e):
+        if request.path.startswith('/api/'):
+            return jsonify({'error': 'BadRequest', 'message': 'Invalid request payload or CSRF token.'}), 400
+        return render_template('errors/404.html'), 400
+
+    @app.errorhandler(403)
+    def forbidden(e):
+        if request.path.startswith('/api/'):
+            return jsonify({'error': 'Forbidden', 'message': 'You do not have permission to perform this action.'}), 403
+        return render_template('errors/404.html'), 403
+
     @app.errorhandler(404)
     def page_not_found(e):
         if request.path.startswith('/api/'):
@@ -251,7 +277,7 @@ def create_app(config_name='dev'):
     def rate_limit_exceeded(e):
         if request.path.startswith('/api/'):
             return jsonify({'error': 'RateLimitExceeded', 'message': 'Too many requests, please slow down.'}), 429
-        return render_template('errors/404.html'), 429
+        return render_template('errors/429.html'), 429
 
     @app.errorhandler(500)
     def internal_server_error(e):

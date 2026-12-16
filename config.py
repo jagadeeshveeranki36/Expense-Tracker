@@ -20,14 +20,20 @@ INSECURE_PLACEHOLDER_SECRETS = {
 
 class Config:
     """Base application configurations."""
-    SECRET_KEY = os.environ.get('SECRET_KEY') or 'dev-only-insecure-secret-key-local'
+    SECRET_KEY = os.environ.get('SECRET_KEY') or 'dev-only-insecure-secret-key-local-32b'
     WTF_CSRF_ENABLED = True
-    WTF_CSRF_SECRET_KEY = os.environ.get('WTF_CSRF_SECRET_KEY') or 'dev-only-insecure-csrf-key-local'
-    JWT_SECRET_KEY = os.environ.get('JWT_SECRET_KEY') or 'dev-only-insecure-jwt-key-local'
+    WTF_CSRF_SECRET_KEY = os.environ.get('WTF_CSRF_SECRET_KEY') or 'dev-only-insecure-csrf-key-local-32b'
+    JWT_SECRET_KEY = os.environ.get('JWT_SECRET_KEY') or 'dev-only-insecure-jwt-key-local-32b'
 
     HOST = os.environ.get('HOST', '127.0.0.1')
     PORT = int(os.environ.get('PORT', '5000'))
     DEBUG = os.environ.get('FLASK_DEBUG', 'false').lower() in ('1', 'true', 'yes')
+    TRUSTED_PROXY_COUNT = max(int(os.environ.get('TRUSTED_PROXY_COUNT', '1')), 0)
+    CORS_ORIGINS = [
+        origin.strip()
+        for origin in os.environ.get('CORS_ORIGINS', '').split(',')
+        if origin.strip()
+    ]
 
     # Database (normalize legacy postgres:// scheme for SQLAlchemy 2+)
     DATABASE_DIR = os.path.join(BASE_DIR, 'database')
@@ -129,8 +135,8 @@ class ProductionConfig(Config):
     SECRET_KEY = os.environ.get('SECRET_KEY', '')
     WTF_CSRF_SECRET_KEY = os.environ.get('WTF_CSRF_SECRET_KEY', '')
     JWT_SECRET_KEY = os.environ.get('JWT_SECRET_KEY', '')
-    SESSION_COOKIE_SECURE = os.environ.get('SESSION_COOKIE_SECURE', 'false').lower() == 'true'
-    REMEMBER_COOKIE_SECURE = os.environ.get('REMEMBER_COOKIE_SECURE', 'false').lower() == 'true'
+    SESSION_COOKIE_SECURE = os.environ.get('SESSION_COOKIE_SECURE', 'true').lower() == 'true'
+    REMEMBER_COOKIE_SECURE = os.environ.get('REMEMBER_COOKIE_SECURE', 'true').lower() == 'true'
 
     @classmethod
     def validate(cls):
