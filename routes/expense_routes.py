@@ -2,7 +2,8 @@
 
 import csv
 import io
-from datetime import datetime
+import math
+from datetime import datetime, timezone
 
 from flask import (
     Blueprint,
@@ -21,9 +22,25 @@ from flask_login import current_user, login_required
 from forms.expense_form import ExpenseForm
 from repositories.expense_repository import ExpenseRepository
 from services.expense_service import ExpenseService
-from utils.finance import CATEGORY_CHOICES, get_current_rates
+from utils.finance import CATEGORY_CHOICES, get_current_rates, round_money
 
 expense_bp = Blueprint('expense', __name__)
+
+
+class _SlicePagination:
+    """In-memory pagination wrapper avoiding duplicate SQL count/limit queries."""
+
+    def __init__(self, items, page: int, per_page: int):
+        self.total = len(items)
+        self.per_page = per_page
+        self.pages = max(1, math.ceil(self.total / per_page)) if self.total else 1
+        self.page = min(max(page, 1), self.pages)
+        start = (self.page - 1) * per_page
+        self.items = items[start:start + per_page]
+        self.has_prev = self.page > 1
+        self.has_next = self.page < self.pages
+        self.prev_num = self.page - 1 if self.has_prev else None
+        self.next_num = self.page + 1 if self.has_next else None
 
 
 def _flash_budget_overrun(overrun) -> None:
@@ -49,10 +66,10 @@ def list_expenses():
 
     matching_all = query.all()
     filtered_count = len(matching_all)
-    filtered_total = sum(exp.amount_in(current_user.currency, rates) for exp in matching_all)
-    filtered_average = (filtered_total / filtered_count) if filtered_count > 0 else 0.0
+    filtered_total = round_money(sum(exp.amount_in(current_user.currency, rates) for exp in matching_all))
+    filtered_average = round_money(filtered_total / filtered_count) if filtered_count > 0 else 0.0
 
-    pagination = query.paginate(page=page, per_page=10, error_out=False)
+    pagination = _SlicePagination(matching_all, page=page, per_page=10)
     expenses = pagination.items
 
     form = ExpenseForm()
@@ -202,9 +219,10 @@ def download_csv_template():
     """Downloads a sample CSV template for easy bulk expense import."""
     output = io.StringIO()
     writer = csv.writer(output)
+    today_str = datetime.now(timezone.utc).strftime('%Y-%m-%d')
     writer.writerow(['Date', 'Category', 'Description', 'Amount', 'Currency'])
-    writer.writerow([datetime.now().strftime('%Y-%m-%d'), 'Food', 'Team Lunch', '450.00', current_user.currency])
-    writer.writerow([datetime.now().strftime('%Y-%m-%d'), 'Travel', 'Metro Pass', '120.00', current_user.currency])
+    writer.writerow([today_str, 'Food', 'Team Lunch', '450.00', current_user.currency])
+    writer.writerow([today_str, 'Travel', 'Metro Pass', '120.00', current_user.currency])
 
     response = Response(output.getvalue(), mimetype='text/csv')
     response.headers['Content-Disposition'] = 'attachment; filename=expense_import_template.csv'

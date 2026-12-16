@@ -1,6 +1,6 @@
 """Budget management and overspend alerting service."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 from models.budget import Budget
@@ -9,14 +9,14 @@ from repositories.budget_repository import BudgetRepository
 from repositories.expense_repository import ExpenseRepository
 from services.category_tag_service import CategoryTagService
 from services.mail_service import send_budget_overrun_email
-from utils.cache import invalidate_user_cache
-from utils.finance import convert_to_usd, get_current_rates, month_date_bounds
+from utils.cache import budget_alert_key, cache_store, invalidate_user_cache
+from utils.finance import convert_to_usd, get_current_rates, month_date_bounds, round_money
 
 
 class BudgetService:
     @staticmethod
     def list_budgets(user: User, month: Optional[int] = None, year: Optional[int] = None) -> list[dict[str, Any]]:
-        now = datetime.now()
+        now = datetime.now(timezone.utc)
         m = month or now.month
         y = year or now.year
         rates = get_current_rates()
@@ -25,8 +25,8 @@ class BudgetService:
             {
                 'id': b.id,
                 'category': b.category,
-                'limit': round(b.limit_in(user.currency, rates), 2),
-                'original_limit': round(b.monthly_limit, 2),
+                'limit': round_money(b.limit_in(user.currency, rates)),
+                'original_limit': round_money(b.monthly_limit),
                 'currency': b.currency,
                 'month': b.month,
                 'year': b.year,
@@ -43,7 +43,7 @@ class BudgetService:
         month: Optional[int] = None,
         year: Optional[int] = None,
     ) -> Budget:
-        now = datetime.now()
+        now = datetime.now(timezone.utc)
         m = month or now.month
         y = year or now.year
         rates = get_current_rates()
@@ -71,6 +71,7 @@ class BudgetService:
 
         saved = BudgetRepository.save(budget)
         invalidate_user_cache(user.id)
+        cache_store.delete_key(budget_alert_key(user.id, y, m, resolved_cat))
         return saved
 
     @staticmethod
@@ -78,15 +79,19 @@ class BudgetService:
         budget = BudgetRepository.get_for_user(budget_id, user.id)
         if not budget:
             raise LookupError('Budget not found.')
+        cache_store.delete_key(budget_alert_key(user.id, budget.year, budget.month, budget.category))
         BudgetRepository.delete(budget)
         invalidate_user_cache(user.id)
 
     @staticmethod
     def delete_budget_by_category(user: User, category: str, month: Optional[int] = None, year: Optional[int] = None) -> None:
-        now = datetime.now()
-        budget = BudgetRepository.get_by_category_period(user.id, category, month or now.month, year or now.year)
+        now = datetime.now(timezone.utc)
+        m = month or now.month
+        y = year or now.year
+        budget = BudgetRepository.get_by_category_period(user.id, category, m, y)
         if not budget:
             raise LookupError('Budget not found.')
+        cache_store.delete_key(budget_alert_key(user.id, y, m, category))
         BudgetRepository.delete(budget)
         invalidate_user_cache(user.id)
 
@@ -99,7 +104,7 @@ class BudgetService:
         rates: Optional[dict[str, float]] = None,
         notify_email: bool = True,
     ) -> Optional[dict[str, Any]]:
-        """Checks if a category monthly budget is exceeded; sends Flask-Mail alert if overrun."""
+        """Checks if a category monthly budget is exceeded; deduplicates overrun emails within the current month."""
         budget = BudgetRepository.get_by_category_period(user.id, category, month, year)
         if not budget or budget.monthly_limit <= 0:
             return None
@@ -111,8 +116,11 @@ class BudgetService:
         limit_display = budget.limit_in(user.currency, rate_map)
 
         if total_spend > limit_display:
-            if notify_email and user.email:
-                send_budget_overrun_email(
+            now = datetime.now(timezone.utc)
+            alert_key = budget_alert_key(user.id, year, month, category)
+            is_current_month = (month == now.month and year == now.year)
+            if notify_email and user.email and is_current_month and cache_store.get_json(alert_key) is None:
+                sent = send_budget_overrun_email(
                     user_email=user.email,
                     username=user.username,
                     category=category,
@@ -121,10 +129,12 @@ class BudgetService:
                     currency_symbol=user.currency_symbol,
                     currency_code=user.currency,
                 )
+                if sent:
+                    cache_store.set_json(alert_key, {'sent': True}, ttl_seconds=86400 * 32)
             return {
                 'category': category,
-                'spend': round(total_spend, 2),
-                'limit': round(limit_display, 2),
-                'excess': round(total_spend - limit_display, 2),
+                'spend': round_money(total_spend),
+                'limit': round_money(limit_display),
+                'excess': round_money(total_spend - limit_display),
             }
         return None

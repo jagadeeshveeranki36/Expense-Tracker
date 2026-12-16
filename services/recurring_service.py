@@ -11,7 +11,7 @@ from repositories.user_repository import UserRepository
 from services.category_tag_service import CategoryTagService
 from services.expense_service import ExpenseService
 from utils.cache import invalidate_user_cache
-from utils.finance import convert_to_usd, get_current_rates
+from utils.finance import convert_to_usd, get_current_rates, round_money
 
 
 def advance_run_date(current_date: date, frequency: str) -> date:
@@ -32,8 +32,8 @@ class RecurringService:
     def serialize(item: RecurringExpense, target_currency: str, rates: dict[str, float]) -> dict[str, Any]:
         return {
             'id': item.id,
-            'amount': round(item.amount_in(target_currency, rates), 2),
-            'original_amount': round(item.original_amount, 2),
+            'amount': round_money(item.amount_in(target_currency, rates)),
+            'original_amount': round_money(item.original_amount),
             'currency': item.currency,
             'category': item.category,
             'description': item.description or '',
@@ -104,6 +104,8 @@ class RecurringService:
         rates = get_current_rates()
         orig_amt = amount if amount is not None else item.original_amount
         cur = (currency or item.currency or user.currency).upper()
+        if cur not in rates:
+            cur = item.currency or user.currency
         item.original_amount = float(orig_amt)
         item.currency = cur
         item.exchange_rate = float(rates.get(cur, 1.0))

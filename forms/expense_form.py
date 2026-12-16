@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import datetime, timezone
 
 from flask_wtf import FlaskForm
 from wtforms import DateField, DecimalField, SelectField, StringField, SubmitField
@@ -27,7 +27,7 @@ class ExpenseForm(FlaskForm):
         Length(max=255, message="Description cannot exceed 255 characters")
     ])
 
-    date = DateField('Date', default=date.today, validators=[
+    date = DateField('Date', default=lambda: datetime.now(timezone.utc).date(), validators=[
         DataRequired(message="Date is required")
     ])
 

@@ -13,6 +13,7 @@ from utils.finance import (
     get_exchange_rates_snapshot,
     is_common_password,
     month_date_bounds,
+    round_money,
     sanitize_spreadsheet_cell,
     subtract_months,
 )
@@ -32,6 +33,7 @@ __all__ = [
     'get_exchange_rates_snapshot',
     'is_common_password',
     'month_date_bounds',
+    'round_money',
     'sanitize_spreadsheet_cell',
     'subtract_months',
 ]

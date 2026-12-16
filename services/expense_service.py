@@ -3,7 +3,7 @@
 import csv
 import io
 import os
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Any, Optional
 
 from flask import current_app
@@ -25,6 +25,7 @@ from utils.finance import (
     convert_from_usd,
     convert_to_usd,
     get_current_rates,
+    round_money,
     sanitize_spreadsheet_cell,
 )
 from utils.security import process_and_save_receipt
@@ -40,7 +41,7 @@ class PDFExpensesReport(FPDF):
     """Custom PDF report generator."""
 
     def header(self) -> None:
-        self.set_fill_color(79, 70, 229)
+        self.set_fill_color(11, 110, 110)
         self.rect(0, 0, 210, 35, 'F')
         self.set_text_color(255, 255, 255)
         self.set_font("Helvetica", 'B', 16)
@@ -49,7 +50,7 @@ class PDFExpensesReport(FPDF):
         self.cell(
             0,
             5,
-            f"Financial Ledger - Generated on {datetime.now().strftime('%Y-%m-%d')}",
+            f"Financial Ledger - Generated on {datetime.now(timezone.utc).strftime('%Y-%m-%d')}",
             new_x=XPos.LMARGIN,
             new_y=YPos.NEXT,
             align='C',
@@ -70,10 +71,10 @@ class ExpenseService:
         disp_amt = exp.amount_in(target_currency, rates)
         return {
             'id': exp.id,
-            'amount': round(disp_amt, 2),
-            'original_amount': round(orig_amt, 2),
+            'amount': round_money(disp_amt),
+            'original_amount': round_money(orig_amt),
             'currency': exp.currency or target_currency,
-            'base_amount_usd': round(exp.base_amount_usd, 4),
+            'base_amount_usd': round_money(exp.base_amount_usd, 4),
             'exchange_rate': exp.exchange_rate,
             'category': exp.category,
             'description': exp.description or '',
@@ -150,6 +151,8 @@ class ExpenseService:
             expense.original_amount if expense.original_amount > 0 else expense.amount
         )
         exp_currency = (currency or expense.currency or user.currency).upper()
+        if exp_currency not in rates:
+            exp_currency = expense.currency or user.currency
         entry_rate = float(rates.get(exp_currency, 1.0))
         base_usd = convert_to_usd(orig_amt, exp_currency, rates)
 
@@ -374,9 +377,9 @@ class ExpenseService:
                 exp.date.strftime('%Y-%m-%d'),
                 sanitize_spreadsheet_cell(exp.category),
                 sanitize_spreadsheet_cell(exp.description or ''),
-                round(orig_amt, 2),
+                round_money(orig_amt),
                 sanitize_spreadsheet_cell(exp.currency or user.currency),
-                round(disp_amt, 2),
+                round_money(disp_amt),
                 exp.created_at.strftime('%Y-%m-%d %H:%M:%S') if exp.created_at else '',
             ])
         return output.getvalue()
@@ -391,7 +394,7 @@ class ExpenseService:
         headers = ['ID', 'Date', 'Category', 'Description', f'Amount ({user.currency})']
         ws.append(headers)
 
-        header_fill = PatternFill(start_color="4F46E5", end_color="4F46E5", fill_type="solid")
+        header_fill = PatternFill(start_color="0B6E6E", end_color="0B6E6E", fill_type="solid")
         header_font = Font(name="Segoe UI", size=11, bold=True, color="FFFFFF")
         center_align = Alignment(horizontal="center", vertical="center")
         left_align = Alignment(horizontal="left", vertical="center")
@@ -416,7 +419,7 @@ class ExpenseService:
                 exp.date.strftime('%Y-%m-%d'),
                 sanitize_spreadsheet_cell(exp.category),
                 sanitize_spreadsheet_cell(exp.description or ''),
-                round(disp_amt, 2),
+                round_money(disp_amt),
             ])
             total_sum += disp_amt
             ws.cell(row=r_idx, column=1).alignment = center_align
@@ -433,8 +436,8 @@ class ExpenseService:
         last_row = len(expenses) + 3
         ws.cell(row=last_row, column=4, value="Total Summary:").font = Font(name="Segoe UI", size=11, bold=True)
         ws.cell(row=last_row, column=4).alignment = right_align
-        total_cell = ws.cell(row=last_row, column=5, value=round(total_sum, 2))
-        total_cell.font = Font(name="Segoe UI", size=11, bold=True, color="4F46E5")
+        total_cell = ws.cell(row=last_row, column=5, value=round_money(total_sum))
+        total_cell.font = Font(name="Segoe UI", size=11, bold=True, color="0B6E6E")
         total_cell.number_format = f'"{currency_symbol_safe}"#,##0.00'
         total_cell.alignment = right_align
         total_cell.border = Border(top=Side(style="thin", color="000000"), bottom=Side(style="double", color="000000"))
@@ -498,8 +501,8 @@ class ExpenseService:
 
         pdf.set_font("Helvetica", 'B', 10)
         pdf.cell(155, 8, "Total Expenditure Summarized:", border=1, align='R')
-        pdf.set_text_color(79, 70, 229)
-        pdf.cell(35, 8, f"{total_amount:,.2f} {user.currency}", border=1, align='R')
+        pdf.set_text_color(11, 110, 110)
+        pdf.cell(35, 8, f"{round_money(total_amount):,.2f} {user.currency}", border=1, align='R')
 
         pdf_output = pdf.output()
         if isinstance(pdf_output, str):

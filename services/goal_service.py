@@ -7,7 +7,7 @@ from models.goal import SavingsGoal
 from models.user import User
 from repositories.goal_repository import GoalRepository
 from utils.cache import invalidate_user_cache
-from utils.finance import convert_from_usd, convert_to_usd, get_current_rates
+from utils.finance import convert_from_usd, convert_to_usd, get_current_rates, round_money
 
 
 class GoalService:
@@ -15,14 +15,14 @@ class GoalService:
     def serialize(goal: SavingsGoal, target_currency: str, rates: dict[str, float]) -> dict[str, Any]:
         target_disp = goal.target_in(target_currency, rates)
         current_disp = goal.current_in(target_currency, rates)
-        pct = round(min((current_disp / target_disp) * 100.0, 100.0), 1) if target_disp > 0 else 0.0
+        pct = round_money(min((current_disp / target_disp) * 100.0, 100.0), 1) if target_disp > 0 else 0.0
         return {
             'id': goal.id,
             'title': goal.title,
             'currency': goal.currency,
-            'target_amount': round(target_disp, 2),
-            'current_amount': round(current_disp, 2),
-            'remaining_amount': round(max(target_disp - current_disp, 0.0), 2),
+            'target_amount': round_money(target_disp),
+            'current_amount': round_money(current_disp),
+            'remaining_amount': round_money(max(target_disp - current_disp, 0.0)),
             'percent': pct,
             'target_date': goal.target_date.strftime('%Y-%m-%d') if goal.target_date else None,
             'icon': goal.icon,
@@ -112,6 +112,8 @@ class GoalService:
             raise LookupError('Savings goal not found.')
         rates = get_current_rates()
         src_cur = (currency or user.currency).upper()
+        if src_cur not in rates:
+            src_cur = user.currency
         added_usd = convert_to_usd(amount, src_cur, rates)
         goal.base_current_usd = float(goal.base_current_usd or 0.0) + added_usd
         goal.current_amount = convert_from_usd(goal.base_current_usd, goal.currency, rates)

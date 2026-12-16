@@ -7,7 +7,7 @@ from models.income import Income
 from models.user import User
 from repositories.income_repository import IncomeRepository
 from utils.cache import invalidate_user_cache
-from utils.finance import convert_from_usd, convert_to_usd, get_current_rates, month_date_bounds
+from utils.finance import convert_from_usd, convert_to_usd, get_current_rates, month_date_bounds, round_money
 
 
 class IncomeService:
@@ -15,10 +15,10 @@ class IncomeService:
     def serialize_income(inc: Income, target_currency: str, rates: dict[str, float]) -> dict[str, Any]:
         return {
             'id': inc.id,
-            'amount': round(inc.amount_in(target_currency, rates), 2),
-            'original_amount': round(inc.original_amount if inc.original_amount > 0 else inc.amount, 2),
+            'amount': round_money(inc.amount_in(target_currency, rates)),
+            'original_amount': round_money(inc.original_amount if inc.original_amount > 0 else inc.amount),
             'currency': inc.currency or target_currency,
-            'base_amount_usd': round(inc.base_amount_usd, 4),
+            'base_amount_usd': round_money(inc.base_amount_usd, 4),
             'exchange_rate': inc.exchange_rate,
             'source': inc.source,
             'description': inc.description or '',
@@ -81,6 +81,8 @@ class IncomeService:
         rates = get_current_rates()
         orig_amt = amount if amount is not None else (inc.original_amount if inc.original_amount > 0 else inc.amount)
         inc_cur = (currency or inc.currency or user.currency).upper()
+        if inc_cur not in rates:
+            inc_cur = inc.currency or user.currency
         entry_rate = float(rates.get(inc_cur, 1.0))
         base_usd = convert_to_usd(orig_amt, inc_cur, rates)
 
@@ -113,4 +115,4 @@ class IncomeService:
         rate_map = rates or get_current_rates()
         start_d, end_d = month_date_bounds(year, month)
         items = IncomeRepository.list_in_range(user.id, start_d, end_d)
-        return round(sum(i.amount_in(user.currency, rate_map) for i in items), 2)
+        return round_money(sum(i.amount_in(user.currency, rate_map) for i in items))

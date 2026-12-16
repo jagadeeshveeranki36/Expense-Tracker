@@ -2,7 +2,7 @@
 
 import json
 import random
-from datetime import datetime
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from flask import (
@@ -285,7 +285,7 @@ def switch_account(user_id: int):
 @login_required
 def profile():
     """View and update user profile settings with Pillow-validated avatar uploads."""
-    now = datetime.now()
+    now = datetime.now(timezone.utc)
     current_month = now.month
     current_year = now.year
     rates = get_current_rates()

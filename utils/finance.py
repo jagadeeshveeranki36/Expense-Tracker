@@ -1,12 +1,29 @@
 """Shared currency conversion, live exchange rate caching, category metadata, and export/security helpers."""
 
 import json
+import math
 import os
 import time
 from datetime import date, datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 import requests
 from flask import current_app, has_app_context
+
+
+def round_money(value, places=2):
+    """Rounds a numeric monetary amount using Decimal ROUND_HALF_UP precision."""
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    if not math.isfinite(num):
+        return 0.0
+    quant = Decimal('1') if places <= 0 else Decimal('1.' + ('0' * places))
+    try:
+        return float(Decimal(str(num)).quantize(quant, rounding=ROUND_HALF_UP))
+    except InvalidOperation:
+        return 0.0
 
 FALLBACK_RATES = {
     'USD': 1.0,
@@ -42,14 +59,14 @@ CURRENCY_CHOICES = [
 ]
 
 CATEGORIES = [
-    {'name': 'Food', 'icon': '🍔', 'label': '🍔 Food', 'color': '#6366f1'},
-    {'name': 'Travel', 'icon': '✈️', 'label': '✈️ Travel', 'color': '#06b6d4'},
-    {'name': 'Shopping', 'icon': '🛍️', 'label': '🛍️ Shopping', 'color': '#ec4899'},
-    {'name': 'Bills', 'icon': '💡', 'label': '💡 Bills', 'color': '#f59e0b'},
-    {'name': 'Entertainment', 'icon': '🎬', 'label': '🎬 Entertainment', 'color': '#8b5cf6'},
-    {'name': 'Healthcare', 'icon': '🏥', 'label': '🏥 Healthcare', 'color': '#ef4444'},
-    {'name': 'Education', 'icon': '📚', 'label': '📚 Education', 'color': '#10b981'},
-    {'name': 'Others', 'icon': '📦', 'label': '📦 Others', 'color': '#64748b'},
+    {'name': 'Food', 'icon': 'bi-cup-hot', 'label': 'Food', 'color': '#0B6E6E'},
+    {'name': 'Travel', 'icon': 'bi-airplane', 'label': 'Travel', 'color': '#1D4F91'},
+    {'name': 'Shopping', 'icon': 'bi-bag', 'label': 'Shopping', 'color': '#7A3E7A'},
+    {'name': 'Bills', 'icon': 'bi-receipt', 'label': 'Bills', 'color': '#8A5A00'},
+    {'name': 'Entertainment', 'icon': 'bi-film', 'label': 'Entertainment', 'color': '#4B5B6B'},
+    {'name': 'Healthcare', 'icon': 'bi-heart-pulse', 'label': 'Healthcare', 'color': '#B42318'},
+    {'name': 'Education', 'icon': 'bi-book', 'label': 'Education', 'color': '#14663B'},
+    {'name': 'Others', 'icon': 'bi-tag', 'label': 'Others', 'color': '#4B5B6B'},
 ]
 
 CATEGORY_MAP = {cat['name']: cat for cat in CATEGORIES}
