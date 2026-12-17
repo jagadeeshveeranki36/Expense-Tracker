@@ -50,8 +50,15 @@ Required production environment variables:
 - `SECRET_KEY`, `WTF_CSRF_SECRET_KEY`, `JWT_SECRET_KEY` (each `>= 16` chars, `>= 32` bytes recommended for HS256 JWT; startup aborts if missing/placeholder)
 - `REDIS_URL` (recommended in multi-worker production so rate limits, cache, and alert markers share state)
 - `TRUSTED_PROXY_COUNT=1` (matches Render / single Nginx reverse proxy; set `0` if exposed directly without a proxy)
+- `DEFAULT_TIMEZONE=Asia/Kolkata` (configured on Render for calendar daily/monthly/yearly reporting boundaries; browser clients also sync local IANA zone via `et_tz`)
 - `SESSION_COOKIE_SECURE=true`, `REMEMBER_COOKIE_SECURE=true` (default `true` in `ProductionConfig`)
 - `CORS_ORIGINS` (optional comma-separated allowlist; empty disables cross-origin CORS by default)
+
+## Operational Verification & Handover
+
+- **Production Commit**: `90ff42f5bf0446dd5a11e33d61141f9f92857f22` (`90ff42f`) via [PR #1](https://github.com/jagadeeshveeranki36/Expense-Tracker/pull/1)
+- **CI Run**: [GitHub Actions `50102769409`](https://github.com/jagadeeshveeranki36/Expense-Tracker/actions/runs/50102769409) (`contrast`, `ruff`, `mypy`, `pip-audit`, `pytest >= 80%`, `docker build` + Gunicorn `/health`)
+- **Health Endpoint**: `https://expense-tracker-41m5.onrender.com/health` (`GET` -> HTTP `200`, `{"status":"ok"}`; configured in Render Health Check Path)
 
 ## Verification & Audit Documentation
 

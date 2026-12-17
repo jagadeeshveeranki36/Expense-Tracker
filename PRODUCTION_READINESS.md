@@ -1,65 +1,93 @@
-# Production Readiness Dossier (`PRODUCTION_READINESS.md`)
+# Production Readiness & Operational Handover (`PRODUCTION_READINESS.md`)
 
-**Branch:** `audit/production-readiness` (branched from `redesign/unslop` `e50007f`)  
-**Status:** **READY FOR PRODUCTION** *(pending explicit user approval to push, merge, and deploy; note local `docker build` is unexecuted on Windows due to no Docker Engine/WSL runtime and runs in CI)*
-
----
-
-## 1. Phase-by-Phase Commits & Fixes Applied
-
-1. **Phase 1 — Security Hardening (`86a8263` + `a06a057`)**
-   - Configured environment-driven `TRUSTED_PROXY_COUNT` on `ProxyFix` (`1` in `ProductionConfig`), removed raw `X-Forwarded-For` spoofing in `get_client_ip()`.
-   - Disabled wildcard CORS by default (`CORS_ORIGINS` env list).
-   - Enforced CSRF token validation for cookie-authenticated `/api/v1/*` unsafe requests (`_protect_cookie_v1_mutations`), preserving Bearer JWT clients.
-   - Added `extract_json_dict()` + finite amount guards (`allow_inf_nan=False`, `MAX_FINANCIAL_AMOUNT = 1_000_000_000.0`).
-   - Escaped HTML email user fields, defaulted production cookies (`SESSION_COOKIE_SECURE` / `REMEMBER_COOKIE_SECURE`) to `true`, aligned password symbol checks across JS & Python, added `templates/errors/429.html` + `400`/`403` error handlers, padded formula sanitization, upgraded 6 vulnerable direct packages (`75` CVEs -> `0`), and pinned patched transitive runtime dependencies (`Werkzeug==3.1.9`, `urllib3==2.8.1`, `certifi==2026.11.20`, `idna==3.22`, `dnspython==2.9.2`, `tzdata==2026.6`).
-2. **Phase 2 — Human-Written Code Quality (`e89c57c`)**
-   - Deleted obsolete React/Vite SPA scaffolding (`utils/spa.py`, `/assets/<path>` handler, phantom SPA catch-alls in `routes/dashboard_routes.py`, and dead `check_budget_warning` / `CURRENCY_RATES`).
-   - Deduplicated route/API validation (`_parse_body`, `_link_session_account`, `_pagination_args`, `_flash_budget_overrun`) and moved inline `#budget-api-form` JS from `templates/reports.html` into `static/js/charts.js`.
-   - Repaired `.github/workflows/ci.yml` (contrast check, `ruff`, `mypy`, `pip-audit`, coverage pytest, and Docker build).
-3. **Phase 3 — Financial Accuracy & Performance (`ae1fe1f`)**
-   - Added `Decimal` `ROUND_HALF_UP` `round_money()` precision across dashboard, budgets, expenses, incomes, recurring transactions, and goals.
-   - Fixed budget utilization & remaining-budget calculations strictly to budgeted categories.
-   - Cut SQL queries (`_SlicePagination`, single-pass dashboard aggregates, 2-query 6-month reports), added 30s Redis retry backoff, deduplicated current-month budget overrun email alerts, and aligned PDF/Excel exports to `#0B6E6E`.
-4. **Phase 4 & Deployment Preflight (`30295d2` + preflight hardening)**
-   - Expanded `tests/test_security_and_financial_edge_cases.py` (**22 tests / 83% -> 34 tests / 90%** coverage, `0` skipped, `0` failed).
-   - Added user-timezone-aware calendar reporting (`utils/finance.py::get_user_timezone`, `local_now`, `local_today`, `DEFAULT_TIMEZONE`, browser `et_tz` sync in `static/js/theme.js`, and `X-Timezone` support) so daily/monthly boundaries in `Asia/Kolkata` (`18:30:00 UTC` = `00:00:00 IST`) roll over accurately while DB `DateTime` columns remain stored in UTC.
-   - Excluded `.agents/` (assistant skill docs/scripts, non-runtime) via `.gitignore` and added `.dockerignore` excluding `.git/`, `.agents/`, `.venv/`, local SQLite DBs, uploads, and caches.
+**Verified Production Application Commit:** `90ff42f5bf0446dd5a11e33d61141f9f92857f22` (`90ff42f`)  
+**Pull Request:** [PR #1 — `audit/production-readiness` -> `ui-refresh`](https://github.com/jagadeeshveeranki36/Expense-Tracker/pull/1) (**Merged**)  
+**CI Run:** [GitHub Actions CI Run `50102769409`](https://github.com/jagadeeshveeranki36/Expense-Tracker/actions/runs/50102769409) (**Success** — includes Docker build & Gunicorn `/health` container test)  
+**Live Application URL:** [https://expense-tracker-41m5.onrender.com/](https://expense-tracker-41m5.onrender.com/)  
+**Render Service / Latest Config Deploy:** `srv-dcd3r6k0916s73b9aevg` / `dep-dci13k29lscs73b13m30` (**Live** — `Auto-Deploy: On Commit` on `ui-refresh`)  
+**Status:** **OPERATIONAL HANDOVER COMPLETE**
 
 ---
 
-## 2. Deployment Preflight Verification Results
+## 1. Phase & Remediation Summary (Up to Release Commit `90ff42f`)
 
-- **Isolated Clean Venv (`preflight_venv`)**: Installed exact [requirements.txt](file:///d:/Tissue/Expense-Tracker/requirements.txt); `pip check` returned `No broken requirements found.` and full transitive `pip-audit` returned `No known vulnerabilities found`.
-- **Automated Quality & Security Suite (run inside `preflight_venv`)**:
-  - `python scripts/check_contrast.py`: **57 / 57 PASSED**.
-  - `python -m ruff check .`: **All checks passed**.
-  - `python -m mypy repositories services utils routes`: **Success: no issues found in 35 source files**.
-  - `python -m pytest -v --cov=. --cov-report=term-missing`: **34 / 34 PASSED** (`90%` coverage; `test_timezone_asia_kolkata_reporting_boundaries_while_storing_utc` & `test_production_preflight_boot_migrations_cookies_proxy_and_logging` verified).
-- **Production Boot, Proxy, Cookies, Logging & Health Check**:
-  - Verified missing/placeholder secrets abort `create_app('prod')` with `RuntimeError`.
-  - Verified valid `ProductionConfig` executes Alembic migrations cleanly, sets `DEBUG=False`, `SESSION_COOKIE_SECURE=True`, `REMEMBER_COOKIE_SECURE=True`, `TRUSTED_PROXY_COUNT=1` (matching Render's single reverse-proxy hop via WSGI `ProxyFix`), falls back to in-memory cache when Redis is unreachable, outputs structured JSON logs (`JsonLogFormatter`), exposes callable WSGI entrypoint `app`, and serves `GET /health` -> HTTP `200` `{"status": "ok"}`.
-- **Git Hygiene**: Zero `.env`, database (`*.db`), cookie, or uploaded user files tracked (`git ls-files`). `.agents/` is excluded in `.gitignore` and `.dockerignore`.
-- **Not Executed Locally**: `docker build` / `docker compose up` and live POSIX `gunicorn` worker fork (`fcntl` requires Linux) did not run on this Windows host because neither Docker Engine nor WSL is installed; CI (`ubuntu-latest`) builds the Docker image on push/PR.
-
----
-
-## 3. Target Branch, Render Configuration & Deployment Plan
-
-- **Remote & Branches**:
-  - Origin: `https://github.com/jagadeeshveeranki36/Expense-Tracker`
-  - Existing live Render app (`https://expense-tracker-41m5.onrender.com/`) currently tracks `origin/ui-refresh` / `origin/main` (at `0babc1b`) paired with Render PostgreSQL (`expense_tracker_r6g1`).
-  - Current verified code lives on `audit/production-readiness` (ahead of `redesign/unslop` `e50007f`).
-- **Ordered Merge & Deploy Plan** *(awaiting user approval)*:
-  1. Merge `audit/production-readiness` -> `redesign/unslop` -> `ui-refresh` and `main` (fast-forward where clean).
-  2. Push updated branches to `origin` and confirm GitHub Actions CI passes (`contrast`, `ruff`, `mypy`, `pip-audit`, `pytest >= 80%`, and `docker build`).
-  3. Confirm Render environment variables: `FLASK_ENV=prod`, `FLASK_DEBUG=false`, `DATABASE_URL` (PostgreSQL), `REDIS_URL` (recommended for multi-worker cache/rate-limit sync), strong `>= 32`-char `SECRET_KEY` / `WTF_CSRF_SECRET_KEY` / `JWT_SECRET_KEY`, `TRUSTED_PROXY_COUNT=1`, `DEFAULT_TIMEZONE=Asia/Kolkata` (or server default with `et_tz` browser override).
-  4. Deploy on Render using `gunicorn --bind 0.0.0.0:$PORT --workers 2 --preload app:app` (`alembic_upgrade` runs automatically under `pg_advisory_lock(7249103)`), then smoke-test `GET /health`, login, dashboard currency/timezone rendering, and exports.
+1. **Security Hardening (`86a8263`, `a06a057`)**
+   - Configured environment-driven `TRUSTED_PROXY_COUNT` on `ProxyFix` (`1` in `ProductionConfig`, matching Render's single reverse-proxy hop) and removed raw `X-Forwarded-For` spoofing in `get_client_ip()`.
+   - Replaced wildcard CORS with explicit `CORS_ORIGINS` allowlisting (`[]` disabled by default).
+   - Enforced CSRF token validation on cookie-authenticated `/api/v1/*` unsafe mutations while preserving Bearer JWT clients.
+   - Enforced dict-only JSON request parsing (`extract_json_dict()`), rejected `NaN`/`Infinity`, capped financial amounts (`1_000_000_000.0`), escaped HTML email fields, defaulted `SESSION_COOKIE_SECURE` and `REMEMBER_COOKIE_SECURE` to `true`, aligned password symbol checks across JS & Python, padded spreadsheet formula sanitization, added dedicated `429.html` + `400`/`403` error handlers, upgraded 6 vulnerable direct packages (`75` CVEs -> `0`), and pinned patched transitive packages (`Werkzeug==3.1.9`, `urllib3==2.8.1`, `certifi==2026.11.20`, `idna==3.22`, `dnspython==2.9.2`, `tzdata==2026.6`).
+2. **Code Quality & CI/Docker (`e89c57c`, `a242de6`, `246de5d`)**
+   - Removed obsolete React/Vite SPA scaffolding (`utils/spa.py`, `/assets/<path>`), deduplicated route/service helpers, moved `#budget-api-form` JS into `static/js/charts.js`, added `pythonpath = ["."]` to `pyproject.toml`, excluded `.agents/` via `.gitignore` and `.dockerignore`, and added CI Docker container startup + `GET /health` smoke testing.
+3. **Financial Precision, Timezone Boundaries & Multi-Worker Cache (`ae1fe1f`, `763dd6b`, `90ff42f`)**
+   - Applied `Decimal` `ROUND_HALF_UP` rounding (`round_money()`), isolated budget utilization/remaining calculations strictly to budgeted categories, cut dashboard/report query counts, deduplicated current-month overrun emails (`budget_alert_key`), and aligned exports to `#0B6E6E`.
+   - Added local timezone calendar boundaries (`DEFAULT_TIMEZONE=Asia/Kolkata`, `X-Timezone`, browser `et_tz` sync in `static/js/theme.js`) while preserving UTC storage on all DB `DateTime` columns.
+   - Updated `CacheStore` to bypass unshared worker-local RAM under multi-worker Gunicorn when `REDIS_URL` is absent, resolving cross-worker stale dashboard/report views observed on Render (`--workers 2`).
 
 ---
 
-## 4. Rollback Procedure
+## 2. Verified Checks & Production Configuration
 
-- **Pre-deploy / GitHub branch rollback**: Revert merged commits or reset target branch cleanly back to `0babc1b` (prior Render release) or `e50007f` (`redesign/unslop`).
-- **Render Dashboard rollback**: Select the previous green deployment in Render -> **Rollback to this deploy**.
-- **Database safety**: Zero schema-altering migrations were introduced on `redesign/unslop` or `audit/production-readiness`; `0001_initial_currency` and `0002_phase2_features` remain intact and backward-compatible.
+- **Local & Isolated Venv Suite**:
+  - `python scripts/check_contrast.py`: **57 / 57 PASS**
+  - `python -m ruff check .`: **PASS**
+  - `python -m mypy repositories services utils routes`: **PASS** (`35` source files, `0` issues)
+  - `python -m pip check` & `pip-audit` (isolated `requirements.txt` env + CI): **PASS** (`0` known CVEs)
+  - `pytest -v --cov=. --cov-report=term-missing --cov-fail-under=80`: **34 / 34 PASS** (**90.17%** coverage, `0` skipped)
+- **GitHub Actions CI (`50102769409` on `90ff42f`)**: **PASS** (`quality-security-and-tests` + `docker-build` container Gunicorn `/health` smoke test).
+- **Render Production Configuration & Live Verification**:
+  - **Health Check Path**: `/health` (`GET https://expense-tracker-41m5.onrender.com/health` -> HTTP `200`, `{"status":"ok"}`).
+  - **Start Command**: `gunicorn --bind 0.0.0.0:$PORT --workers 2 --preload app:app`.
+  - **Configured Env Keys (10)**: `CAPTCHA_PROVIDER`, `DATABASE_URL`, `DEFAULT_TIMEZONE` (`Asia/Kolkata`), `EXCHANGE_RATE_API_URL`, `FLASK_DEBUG`, `FLASK_ENV`, `JWT_SECRET_KEY`, `PYTHON_VERSION`, `SECRET_KEY`, `WTF_CSRF_SECRET_KEY`.
+  - **Live E2E Verification**: Passed landing, Light/Dark modes, `1440×900` & `390×844` responsive overflow checks (`0` overflow), disposable registration/login, Quick-Add, budgets (`33.3%`), edit & overrun (`116.7%` / `$50.00` excess across `4/4` reloads per view), charts, delete modal, currency conversion (`USD -> INR`), multi-wallet isolation, account deletion cleanup, `0` console/network errors, and clean Gunicorn + Alembic `PostgresqlImpl` logs (`0` HTTP `500` errors).
+
+---
+
+## 3. External PostgreSQL Backup & Redis Recommendations
+
+- **External PostgreSQL Backup & Recovery Status**:
+  - Inspection of `Jagadeesh's workspace` (`HOBBY`, single service `Expense-Tracker`) confirms **no Render-managed PostgreSQL instance exists inside this Render workspace**. `DATABASE_URL` points to an external PostgreSQL host (configured outside this workspace), so Render-managed database backups / PITR snapshots are **not visible or managed here**.
+  - **Recommended Backup & Recovery Procedure (non-destructive)**:
+    1. Verify automated backups / point-in-time recovery directly on the external PostgreSQL provider dashboard.
+    2. Schedule automated off-site logical backups using `pg_dump`:
+       ```bash
+       pg_dump "$DATABASE_URL" --format=custom --no-owner --no-privileges -f "backup_$(date -u +%Y%m%dT%H%M%SZ).dump"
+       ```
+    3. Test restores periodically against an isolated staging database (`pg_restore --clean --if-exists --no-owner -d "$STAGING_DATABASE_URL" backup.dump`) before running schema migrations.
+- **Compatible Redis Recommendation (Not Provisioned)**:
+  - **Option A — Render Key Value (same `Virginia (US East)` region)**:
+    - *Free tier (`$0/mo`, `25 MB` RAM, `50` connections, no persistence)*: suitable only for ephemeral cache & rate-limit sharing (cleared on restart).
+    - *Starter tier (`$10/mo`, `256 MB` RAM, `250` connections, `Journal + Snapshot` persistence)*: recommended when durable cross-worker `budget_alert_key` deduplication and persistent `Flask-Limiter` lockouts are required.
+  - **Option B — External TLS Redis** (e.g., Upstash Redis free tier using `rediss://...` with `redis==8.2.0`): compatible with both `CacheStore` and `Flask-Limiter` without provisioning paid Render add-ons; configure via `REDIS_URL` in Render Environment.
+
+---
+
+## 4. Remaining Operational Limitations
+
+- **`REDIS_URL` unset**: Multi-worker `CacheStore` bypasses per-worker RAM cleanly so financial figures remain live and consistent across workers, while `Flask-Limiter` rate-limit buckets and `budget_alert_key` email deduplication markers stay worker-local until `REDIS_URL` is configured.
+- **External Postgres backups**: Not managed inside `Jagadeesh's workspace` on Render; rely on external provider snapshots or scheduled `pg_dump` jobs.
+- **Render Free Plan constraints**: Idle instances spin down cleanly (~50s cold wake), and Render `Request logs` are disabled on the Free plan (`Application logs` remain active).
+- **Upstream `openpyxl==3.1.2`**: Internally calls `datetime.utcnow()` when writing XLSX workbook timestamps under Python 3.14 (harmless library warning; app code stores UTC cleanly).
+
+---
+
+## 5. Non-Destructive Rollback Procedure
+
+Prefer `git revert` (preserves linear audit history without rewriting or force-pushing shared branches):
+
+```bash
+# 1. Inspect commit history on ui-refresh and identify the commit(s) to undo
+git checkout ui-refresh
+git pull origin ui-refresh
+git log --oneline -n 10
+
+# 2. Revert non-destructively (example: revert back to prior Render release 0babc1b)
+# For a range ending at HEAD, pass oldest_unwanted^..HEAD or revert commits newest-first:
+git revert --no-commit 0babc1b..90ff42f
+git commit -m "revert: roll back deployment changes toward 0babc1b"
+
+# 3. Push cleanly (fast-forward) so CI runs and Render auto-deploys the reverted state
+git push origin ui-refresh
+```
+
+- **Render Instant Rollback**: Alternatively, open Render Dashboard -> `Expense-Tracker` (`srv-dcd3r6k0916s73b9aevg`) -> **Deploys**, select deploy `dep-dcdo6i6q1p3s738gg01g` (`0babc1b`), and click **Rollback to this deploy**.
+- **Database safety**: Zero schema-altering migrations were introduced on `redesign/unslop` or `audit/production-readiness` (`0001_initial_currency` and `0002_phase2_features` remain unchanged and backward-compatible).

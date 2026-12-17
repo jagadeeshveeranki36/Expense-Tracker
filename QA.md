@@ -13,7 +13,9 @@ Verification executed on branch `audit/production-readiness` against automated t
 | `python -m mypy repositories services utils routes` | **PASS** | `Success: no issues found in 35 source files`. |
 | `python -m pip check` | **PASS** | `No broken requirements found.` |
 | `python -m pip_audit` *(isolated preflight venv)* | **PASS (0 CVEs)** | Full transitive audit of isolated `requirements.txt` env (`tzdata==2026.6`, `Werkzeug==3.1.9`, `urllib3==2.8.1`, `certifi==2026.11.20`, `idna==3.22`, `dnspython==2.9.2`, plus 6 upgraded direct packages) -> `No known vulnerabilities found`. |
-| `python -m pytest -v --cov=. --cov-report=term-missing` | **PASS (34 / 34)** | **90% total coverage** (`4018` statements, `393` missed), zero skipped tests, including `Asia/Kolkata` boundary rollover and `ProductionConfig` boot/Alembic/ProxyFix/logging preflight checks. |
+| `python -m pytest -v --cov=. --cov-report=term-missing` | **PASS (34 / 34)** | **90.17% coverage** (`4037` statements, `397` missed), zero skipped tests, including `Asia/Kolkata` boundaries, multi-worker Gunicorn cache bypass, and `ProductionConfig` boot/Alembic/ProxyFix/logging checks. |
+| GitHub Actions CI ([Run `50102769409`](https://github.com/jagadeeshveeranki36/Expense-Tracker/actions/runs/50102769409)) | **PASS** | All checks passed on `90ff42f`: contrast (`57/57`), `ruff`, `mypy`, `pip-audit`, `pytest --cov-fail-under=80`, Docker build, and live container Gunicorn `/health`. |
+| Render Live Verification (`https://expense-tracker-41m5.onrender.com/`) | **PASS** | `dep-dci0vsjncjis73e2i38g` & config redeploy `dep-dci13k29lscs73b13m30` (`/health`, `DEFAULT_TIMEZONE=Asia/Kolkata`) verified **Live**; `4/4` multi-worker reloads, currency conversion, wallet switching, charts, Light/Dark, `1440×900` / `390×844` responsive, `0` console/network errors, `0` `500` logs. |
 
 ---
 
