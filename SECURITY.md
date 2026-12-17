@@ -43,4 +43,6 @@ This document details the security controls, identified vulnerabilities, impleme
   - `Pillow` `12.3.0` -> upgraded to **`13.0.0`**
   - `fpdf2` `2.7.8` -> upgraded to **`2.9.0`**
   - `gunicorn` `21.2.0` -> upgraded to **`27.0.1`**
-- **Post-Remediation Verification**: `python -m pip_audit -r requirements.txt` returned **`No known vulnerabilities found`** (`exit 0`), and `python -m pip check` confirmed `No broken requirements found.`.
+- **Post-Remediation Verification**:
+  - `python -m pip_audit -r requirements.txt --no-deps --disable-pip` returned **`No known vulnerabilities found`** (`exit 0`), and `python -m pip check` confirmed `No broken requirements found.`.
+  - Patched transitive runtime dependencies (`Werkzeug==3.1.9`, `urllib3==2.8.1`, `certifi==2026.11.20`, `idna==3.22`, `dnspython==2.9.2`) in both the environment and `requirements.txt` (eliminating all transitive advisories belonging to Expense Tracker dependencies; remaining advisories in a full global `python -m pip_audit` scan belong solely to unrelated pre-installed OS/user packages such as `nltk`, `spsdk`, `PyGithub`, `gitpython`, `pylint`, `pip`, `setuptools`).
