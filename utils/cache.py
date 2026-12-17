@@ -1,6 +1,8 @@
 """Redis caching layer with retry backoff and thread-safe in-memory fallback."""
 
 import json
+import os
+import sys
 import threading
 import time
 from typing import Any, Optional
@@ -56,6 +58,21 @@ class CacheStore:
             self._redis_clients.pop(url, None)
             self._redis_retry_after[url] = time.time() + REDIS_BACKOFF_SECONDS
 
+    def _allow_memory_fallback(self) -> bool:
+        """Disables process-local RAM caching under multi-worker Gunicorn when Redis is unavailable."""
+        if has_app_context() and current_app.config.get('TESTING'):
+            return True
+        if has_app_context() and current_app.config.get('ALLOW_UNSHARED_MEMORY_CACHE'):
+            return True
+        if 'gunicorn' in sys.modules or os.environ.get('SERVER_SOFTWARE', '').lower().startswith('gunicorn'):
+            return False
+        try:
+            if int(os.environ.get('WEB_CONCURRENCY', '1') or '1') > 1:
+                return False
+        except ValueError:
+            pass
+        return True
+
     def get_json(self, key: str) -> Optional[Any]:
         client = self._get_redis()
         if client is not None:
@@ -65,6 +82,9 @@ class CacheStore:
             except Exception:
                 if has_app_context():
                     self._mark_redis_failed((current_app.config.get('REDIS_URL') or '').strip())
+
+        if not self._allow_memory_fallback():
+            return None
 
         now = time.time()
         with self._lock:
@@ -91,6 +111,9 @@ class CacheStore:
             except Exception:
                 if has_app_context():
                     self._mark_redis_failed((current_app.config.get('REDIS_URL') or '').strip())
+
+        if not self._allow_memory_fallback():
+            return
 
         with self._lock:
             self._mem[key] = (time.time() + ttl, payload)

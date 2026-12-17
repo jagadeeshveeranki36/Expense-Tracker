@@ -747,6 +747,12 @@ def test_production_preflight_boot_migrations_cookies_proxy_and_logging(tmp_path
         parsed = json.loads(prod_app.logger.handlers[0].formatter.format(rec))
         assert parsed['message'] == 'preflight_ok'
         assert db_file.exists()
+
+        # Under multi-worker Gunicorn without Redis, unshared RAM fallback is bypassed cleanly
+        monkeypatch.setenv('SERVER_SOFTWARE', 'gunicorn/27.0.1')
+        cache_store.set_json('preflight:gunicorn', {'stale': True}, ttl_seconds=60)
+        assert cache_store.get_json('preflight:gunicorn') is None
+        monkeypatch.delenv('SERVER_SOFTWARE', raising=False)
     finally:
         with prod_app.app_context():
             db.session.remove()
