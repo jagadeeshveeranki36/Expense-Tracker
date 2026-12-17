@@ -45,3 +45,27 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build Docker image
         run: docker build -t expense-tracker:ci .
+
+      - name: Verify Docker container Gunicorn startup and /health
+        run: |
+          docker run -d --name et-ci-smoke -p 5000:5000 \
+            -e FLASK_ENV=prod \
+            -e FLASK_DEBUG=false \
+            -e SECRET_KEY=ci-smoke-secret-key-at-least-32-bytes-long \
+            -e WTF_CSRF_SECRET_KEY=ci-smoke-csrf-key-at-least-32-bytes-long \
+            -e JWT_SECRET_KEY=ci-smoke-jwt-key-at-least-32-bytes-long \
+            -e DATABASE_URL=sqlite:////tmp/ci_smoke.db \
+            -e SESSION_COOKIE_SECURE=true \
+            -e REMEMBER_COOKIE_SECURE=true \
+            -e DEFAULT_TIMEZONE=Asia/Kolkata \
+            expense-tracker:ci
+          trap "docker logs et-ci-smoke || true; docker rm -f et-ci-smoke || true" EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:5000/health; then
+              echo "Docker Gunicorn /health OK"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Docker container health check failed"
+          exit 1
