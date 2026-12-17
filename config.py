@@ -28,7 +28,7 @@ class Config:
     HOST = os.environ.get('HOST', '127.0.0.1')
     PORT = int(os.environ.get('PORT', '5000'))
     DEBUG = os.environ.get('FLASK_DEBUG', 'false').lower() in ('1', 'true', 'yes')
-    TRUSTED_PROXY_COUNT = max(int(os.environ.get('TRUSTED_PROXY_COUNT', '1')), 0)
+    TRUSTED_PROXY_COUNT = max(int(os.environ.get('TRUSTED_PROXY_COUNT', '0')), 0)
     CORS_ORIGINS = [
         origin.strip()
         for origin in os.environ.get('CORS_ORIGINS', '').split(',')
@@ -132,6 +132,7 @@ class ProductionConfig(Config):
     """Production configuration with strict secret enforcement."""
     DEBUG = False
     ENV = 'production'
+    TRUSTED_PROXY_COUNT = max(int(os.environ.get('TRUSTED_PROXY_COUNT', '1')), 0)
     SECRET_KEY = os.environ.get('SECRET_KEY', '')
     WTF_CSRF_SECRET_KEY = os.environ.get('WTF_CSRF_SECRET_KEY', '')
     JWT_SECRET_KEY = os.environ.get('JWT_SECRET_KEY', '')
@@ -152,6 +153,7 @@ class TestingConfig(Config):
     """Isolated in-memory testing configuration."""
     TESTING = True
     DEBUG = False
+    TRUSTED_PROXY_COUNT = 0
     SQLALCHEMY_DATABASE_URI = 'sqlite:///:memory:'
     WTF_CSRF_ENABLED = False
     BCRYPT_LOG_ROUNDS = 4

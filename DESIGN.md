@@ -99,4 +99,5 @@
 ## 5. Motion & Contrast Gates
 
 - Single easing curve `--ease: cubic-bezier(0.22, 1, 0.36, 1)` across transitions (`6px` reveal, `0.98` button press). Removed continuous float loops, 3D WebGL/canvas tilt, and mid-load KPI number tweening so financial totals are accurate immediately.
+- Category selectors (`utils/finance.py`) use plain text labels without decorative emojis (`Food`, `Travel`, etc.), and PDF (`(11, 110, 110)`) / Excel (`#0B6E6E`) exports share the primary `--accent` color. Error states include dedicated Unslop views for `404`, `429`, and `500` (`templates/errors/`).
 - Verified with `python scripts/check_contrast.py` (**57/57 PASS**): all text/background pairs `>= 5.29:1` (min `4.5:1`) and all control-border/surface pairs `>= 3.43:1` (min `3.0:1`).
