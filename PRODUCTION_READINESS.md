@@ -1,74 +1,65 @@
 # Production Readiness Dossier (`PRODUCTION_READINESS.md`)
 
 **Branch:** `audit/production-readiness` (branched from `redesign/unslop` `e50007f`)  
-**Status:** **READY FOR PRODUCTION** (pending explicit deployment/merge approval; zero unresolved critical or high issues)
+**Status:** **READY FOR PRODUCTION** *(pending explicit user approval to push, merge, and deploy; note local `docker build` is unexecuted on Windows due to no Docker Engine/WSL runtime and runs in CI)*
 
 ---
 
 ## 1. Phase-by-Phase Commits & Fixes Applied
 
-1. **Phase 1 — Security Hardening (`86a8263`)**
-   - Configured environment-driven `TRUSTED_PROXY_COUNT` on `ProxyFix`, removed raw `X-Forwarded-For` spoofing in `get_client_ip()`.
+1. **Phase 1 — Security Hardening (`86a8263` + `a06a057`)**
+   - Configured environment-driven `TRUSTED_PROXY_COUNT` on `ProxyFix` (`1` in `ProductionConfig`), removed raw `X-Forwarded-For` spoofing in `get_client_ip()`.
    - Disabled wildcard CORS by default (`CORS_ORIGINS` env list).
    - Enforced CSRF token validation for cookie-authenticated `/api/v1/*` unsafe requests (`_protect_cookie_v1_mutations`), preserving Bearer JWT clients.
    - Added `extract_json_dict()` + finite amount guards (`allow_inf_nan=False`, `MAX_FINANCIAL_AMOUNT = 1_000_000_000.0`).
-   - Escaped HTML email user fields, defaulted production cookies (`SESSION_COOKIE_SECURE` / `REMEMBER_COOKIE_SECURE`) to `true`, aligned password symbol checks across JS & Python, added `templates/errors/429.html` + `400`/`403` error handlers, padded formula sanitization, and upgraded 6 vulnerable packages (`pip-audit`: 75 CVEs -> **0**).
+   - Escaped HTML email user fields, defaulted production cookies (`SESSION_COOKIE_SECURE` / `REMEMBER_COOKIE_SECURE`) to `true`, aligned password symbol checks across JS & Python, added `templates/errors/429.html` + `400`/`403` error handlers, padded formula sanitization, upgraded 6 vulnerable direct packages (`75` CVEs -> `0`), and pinned patched transitive runtime dependencies (`Werkzeug==3.1.9`, `urllib3==2.8.1`, `certifi==2026.11.20`, `idna==3.22`, `dnspython==2.9.2`, `tzdata==2026.6`).
 2. **Phase 2 — Human-Written Code Quality (`e89c57c`)**
-   - Deleted obsolete React/Vite SPA scaffolding (`utils/spa.py`, `/assets/<path>` handler, phantom SPA catch-alls in `routes/dashboard_routes.py`, and dead `check_budget_warning` / `CURRENCY_RATES`). Replaced `/login`, `/register`, `/forgot-password`, `/profile` shortcuts with clean redirects.
+   - Deleted obsolete React/Vite SPA scaffolding (`utils/spa.py`, `/assets/<path>` handler, phantom SPA catch-alls in `routes/dashboard_routes.py`, and dead `check_budget_warning` / `CURRENCY_RATES`).
    - Deduplicated route/API validation (`_parse_body`, `_link_session_account`, `_pagination_args`, `_flash_budget_overrun`) and moved inline `#budget-api-form` JS from `templates/reports.html` into `static/js/charts.js`.
-   - Repaired `.github/workflows/ci.yml` (removed broken `cd frontend && npm ci`, added contrast check, `ruff`, `mypy`, `pip-audit`, coverage pytest, and Docker build).
+   - Repaired `.github/workflows/ci.yml` (contrast check, `ruff`, `mypy`, `pip-audit`, coverage pytest, and Docker build).
 3. **Phase 3 — Financial Accuracy & Performance (`ae1fe1f`)**
    - Added `Decimal` `ROUND_HALF_UP` `round_money()` precision across dashboard, budgets, expenses, incomes, recurring transactions, and goals.
-   - Fixed budget utilization & remaining-budget calculations to measure strictly against budgeted categories instead of mixing unbudgeted category spend.
-   - Standardized UTC timestamps across services/forms and restricted budget overrun alert emails to active-month crossings deduplicated via `budget_alert_key` (cleared when budgets change).
-   - Cut SQL queries in `ExpenseRepository` / `list_expenses` (`_SlicePagination`, 2 queries -> 1), `DashboardService.get_dashboard_summary` (1 indexed user scan instead of repeated range queries), and `DashboardService.get_reports_summary` (from 14 queries down to 2 range queries).
-   - Added 30s Redis retry backoff (`CacheStore._redis_retry_after`) for graceful fallback when Redis is unreachable.
-   - Aligned PDF/Excel exports to the Unslop ocean-teal `#0B6E6E` palette and removed decorative emojis from `<select>` labels.
-4. **Phase 4 — Comprehensive Testing, Lighthouse & Verification (this commit)**
-   - Expanded `tests/test_security_and_financial_edge_cases.py` covering every security fix, financial precision edge case, Redis fallback, FX HTTP caching, error handlers, and web CRUD flows.
-   - Verified before-vs-after coverage improvement: **`22` tests / `83%` -> `32` tests / `90%`** total coverage (`0` failures, `0` skipped).
+   - Fixed budget utilization & remaining-budget calculations strictly to budgeted categories.
+   - Cut SQL queries (`_SlicePagination`, single-pass dashboard aggregates, 2-query 6-month reports), added 30s Redis retry backoff, deduplicated current-month budget overrun email alerts, and aligned PDF/Excel exports to `#0B6E6E`.
+4. **Phase 4 & Deployment Preflight (`30295d2` + preflight hardening)**
+   - Expanded `tests/test_security_and_financial_edge_cases.py` (**22 tests / 83% -> 34 tests / 90%** coverage, `0` skipped, `0` failed).
+   - Added user-timezone-aware calendar reporting (`utils/finance.py::get_user_timezone`, `local_now`, `local_today`, `DEFAULT_TIMEZONE`, browser `et_tz` sync in `static/js/theme.js`, and `X-Timezone` support) so daily/monthly boundaries in `Asia/Kolkata` (`18:30:00 UTC` = `00:00:00 IST`) roll over accurately while DB `DateTime` columns remain stored in UTC.
+   - Excluded `.agents/` (assistant skill docs/scripts, non-runtime) via `.gitignore` and added `.dockerignore` excluding `.git/`, `.agents/`, `.venv/`, local SQLite DBs, uploads, and caches.
 
 ---
 
-## 2. Modified & Deleted Files vs `redesign/unslop`
+## 2. Deployment Preflight Verification Results
 
-- **Added**: `templates/errors/429.html`, `tests/test_security_and_financial_edge_cases.py`, `SECURITY.md`, `PRODUCTION_READINESS.md`
-- **Deleted**: `utils/spa.py`
-- **Modified Config/CI/Docs**: `.env.example`, `.github/workflows/ci.yml`, `config.py`, `requirements.txt`, `README.md`, `DESIGN.md`, `QA.md`
-- **Modified App/Routes/Services/Utils/Forms/Models**: `app.py`, `forms/expense_form.py`, `forms/register_form.py`, `models/expense.py`, `routes/api_routes.py`, `routes/api_v1_routes.py`, `routes/auth_routes.py`, `routes/dashboard_routes.py`, `routes/expense_routes.py`, `routes/report_routes.py`, `services/budget_service.py`, `services/dashboard_service.py`, `services/expense_service.py`, `services/goal_service.py`, `services/income_service.py`, `services/mail_service.py`, `services/recurring_service.py`, `utils/__init__.py`, `utils/cache.py`, `utils/finance.py`, `utils/schemas.py`, `utils/security.py`
-- **Modified Frontend/Tests**: `static/js/charts.js`, `static/js/main.js`, `templates/reports.html`, `tests/test_auth.py`
-
----
-
-## 3. Deployment Requirements
-
-1. Run behind Gunicorn + reverse proxy: `gunicorn --bind 0.0.0.0:$PORT --workers 2 --preload app:app` (`FLASK_DEBUG=false`, `FLASK_ENV=prod`).
-2. Supply unique random `SECRET_KEY`, `WTF_CSRF_SECRET_KEY`, and `JWT_SECRET_KEY` (`>= 32` chars each), plus managed PostgreSQL `DATABASE_URL`.
-3. Provision `REDIS_URL` in multi-worker production so Flask-Limiter counters, dashboard cache, and budget overrun alert deduplication remain synchronized across workers.
-4. Configure SMTP (`MAIL_SERVER`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`) if verification/reset/budget emails should be delivered externally.
-5. Verify `TRUSTED_PROXY_COUNT` matches your ingress architecture (`1` on Render/single Nginx).
+- **Isolated Clean Venv (`preflight_venv`)**: Installed exact [requirements.txt](file:///d:/Tissue/Expense-Tracker/requirements.txt); `pip check` returned `No broken requirements found.` and full transitive `pip-audit` returned `No known vulnerabilities found`.
+- **Automated Quality & Security Suite (run inside `preflight_venv`)**:
+  - `python scripts/check_contrast.py`: **57 / 57 PASSED**.
+  - `python -m ruff check .`: **All checks passed**.
+  - `python -m mypy repositories services utils routes`: **Success: no issues found in 35 source files**.
+  - `python -m pytest -v --cov=. --cov-report=term-missing`: **34 / 34 PASSED** (`90%` coverage; `test_timezone_asia_kolkata_reporting_boundaries_while_storing_utc` & `test_production_preflight_boot_migrations_cookies_proxy_and_logging` verified).
+- **Production Boot, Proxy, Cookies, Logging & Health Check**:
+  - Verified missing/placeholder secrets abort `create_app('prod')` with `RuntimeError`.
+  - Verified valid `ProductionConfig` executes Alembic migrations cleanly, sets `DEBUG=False`, `SESSION_COOKIE_SECURE=True`, `REMEMBER_COOKIE_SECURE=True`, `TRUSTED_PROXY_COUNT=1` (matching Render's single reverse-proxy hop via WSGI `ProxyFix`), falls back to in-memory cache when Redis is unreachable, outputs structured JSON logs (`JsonLogFormatter`), exposes callable WSGI entrypoint `app`, and serves `GET /health` -> HTTP `200` `{"status": "ok"}`.
+- **Git Hygiene**: Zero `.env`, database (`*.db`), cookie, or uploaded user files tracked (`git ls-files`). `.agents/` is excluded in `.gitignore` and `.dockerignore`.
+- **Not Executed Locally**: `docker build` / `docker compose up` and live POSIX `gunicorn` worker fork (`fcntl` requires Linux) did not run on this Windows host because neither Docker Engine nor WSL is installed; CI (`ubuntu-latest`) builds the Docker image on push/PR.
 
 ---
 
-## 4. Remaining Known Limitations
+## 3. Target Branch, Render Configuration & Deployment Plan
 
-- Single-node in-memory fallback (`CacheStore`, `memory://` limiter) does not share state across separate Gunicorn worker processes if `REDIS_URL` is omitted.
-- Local SQLite (`database/expense.db`) is intended only for local development/testing; production relies on PostgreSQL + `pg_advisory_lock` Alembic startup coordination.
-- Upstream dependency `openpyxl==3.1.2` internally calls `datetime.utcnow()` when writing workbook metadata (emits Python 3.14 `DeprecationWarning` inside `openpyxl` library code during XLSX export tests; harmless to functionality).
-- Mobile Lighthouse scores on authenticated views (`94–95` accessibility, `96–98` performance) pass the `>= 90` target cleanly; remaining minor audit items relate to compact mobile icon-button spacing.
+- **Remote & Branches**:
+  - Origin: `https://github.com/jagadeeshveeranki36/Expense-Tracker`
+  - Existing live Render app (`https://expense-tracker-41m5.onrender.com/`) currently tracks `origin/ui-refresh` / `origin/main` (at `0babc1b`) paired with Render PostgreSQL (`expense_tracker_r6g1`).
+  - Current verified code lives on `audit/production-readiness` (ahead of `redesign/unslop` `e50007f`).
+- **Ordered Merge & Deploy Plan** *(awaiting user approval)*:
+  1. Merge `audit/production-readiness` -> `redesign/unslop` -> `ui-refresh` and `main` (fast-forward where clean).
+  2. Push updated branches to `origin` and confirm GitHub Actions CI passes (`contrast`, `ruff`, `mypy`, `pip-audit`, `pytest >= 80%`, and `docker build`).
+  3. Confirm Render environment variables: `FLASK_ENV=prod`, `FLASK_DEBUG=false`, `DATABASE_URL` (PostgreSQL), `REDIS_URL` (recommended for multi-worker cache/rate-limit sync), strong `>= 32`-char `SECRET_KEY` / `WTF_CSRF_SECRET_KEY` / `JWT_SECRET_KEY`, `TRUSTED_PROXY_COUNT=1`, `DEFAULT_TIMEZONE=Asia/Kolkata` (or server default with `et_tz` browser override).
+  4. Deploy on Render using `gunicorn --bind 0.0.0.0:$PORT --workers 2 --preload app:app` (`alembic_upgrade` runs automatically under `pg_advisory_lock(7249103)`), then smoke-test `GET /health`, login, dashboard currency/timezone rendering, and exports.
 
 ---
 
-## 5. Rollback Instructions
+## 4. Rollback Procedure
 
-If an issue is discovered after merging or deploying `audit/production-readiness`:
-- **Branch rollback (pre-merge / local)**:
-  ```bash
-  git checkout redesign/unslop
-  ```
-- **Revert specific hardening commits cleanly without altering schema** (no Alembic schema migrations were changed in `audit/production-readiness`):
-  ```bash
-  git revert --no-commit <commit_hash>..HEAD
-  git commit -m "revert: roll back audit/production-readiness hardening changes"
-  ```
-- **Database safety**: Zero destructive migrations were introduced; `0001_initial_currency` and `0002_phase2_features` remain unchanged and backward-compatible.
+- **Pre-deploy / GitHub branch rollback**: Revert merged commits or reset target branch cleanly back to `0babc1b` (prior Render release) or `e50007f` (`redesign/unslop`).
+- **Render Dashboard rollback**: Select the previous green deployment in Render -> **Rollback to this deploy**.
+- **Database safety**: Zero schema-altering migrations were introduced on `redesign/unslop` or `audit/production-readiness`; `0001_initial_currency` and `0002_phase2_features` remain intact and backward-compatible.

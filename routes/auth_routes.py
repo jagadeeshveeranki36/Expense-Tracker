@@ -2,7 +2,6 @@
 
 import json
 import random
-from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from flask import (
@@ -28,7 +27,7 @@ from services.audit_service import AuditService
 from services.auth_service import AuthService
 from services.export_service import build_gdpr_export
 from utils.cache import invalidate_user_cache
-from utils.finance import get_current_rates, month_date_bounds
+from utils.finance import get_current_rates, local_now, month_date_bounds
 from utils.security import (
     check_login_lockout,
     clear_failed_logins,
@@ -285,7 +284,7 @@ def switch_account(user_id: int):
 @login_required
 def profile():
     """View and update user profile settings with Pillow-validated avatar uploads."""
-    now = datetime.now(timezone.utc)
+    now = local_now(current_user)
     current_month = now.month
     current_year = now.year
     rates = get_current_rates()

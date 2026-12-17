@@ -12,8 +12,8 @@ Verification executed on branch `audit/production-readiness` against automated t
 | `python -m ruff check .` | **PASS** | Zero lint errors across all Python modules and test files. |
 | `python -m mypy repositories services utils routes` | **PASS** | `Success: no issues found in 35 source files`. |
 | `python -m pip check` | **PASS** | `No broken requirements found.` |
-| `python -m pip_audit -r requirements.txt --no-deps --disable-pip` | **PASS (0 CVEs)** | Down from 75 advisories across 6 direct packages (`Flask`, `Flask-Cors`, `PyJWT`, `Pillow`, `fpdf2`, `gunicorn`) to 0 CVEs; patched transitive app runtime dependencies (`Werkzeug==3.1.9`, `urllib3==2.8.1`, `certifi==2026.11.20`, `idna==3.22`, `dnspython==2.9.2`) pinned in `requirements.txt`. |
-| `python -m pytest -v --cov=. --cov-report=term-missing` | **PASS (32 / 32)** | **90% total coverage** (up from 22 tests / 83% baseline), with zero skipped tests and zero SQLite connection ResourceWarnings. |
+| `python -m pip_audit` *(isolated preflight venv)* | **PASS (0 CVEs)** | Full transitive audit of isolated `requirements.txt` env (`tzdata==2026.6`, `Werkzeug==3.1.9`, `urllib3==2.8.1`, `certifi==2026.11.20`, `idna==3.22`, `dnspython==2.9.2`, plus 6 upgraded direct packages) -> `No known vulnerabilities found`. |
+| `python -m pytest -v --cov=. --cov-report=term-missing` | **PASS (34 / 34)** | **90% total coverage** (`4018` statements, `393` missed), zero skipped tests, including `Asia/Kolkata` boundary rollover and `ProductionConfig` boot/Alembic/ProxyFix/logging preflight checks. |
 
 ---
 

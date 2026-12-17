@@ -4,11 +4,67 @@ import json
 import math
 import os
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, tzinfo
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from urllib.parse import unquote
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
-from flask import current_app, has_app_context
+from flask import current_app, has_app_context, has_request_context, request
+
+
+def utc_now() -> datetime:
+    """Returns timezone-aware current UTC datetime."""
+    return datetime.now(timezone.utc)
+
+
+def _parse_zoneinfo(candidate: str | None) -> tzinfo | None:
+    """Safely parses an IANA timezone name into a ZoneInfo instance."""
+    if not candidate:
+        return None
+    cleaned = unquote(str(candidate)).strip()
+    if not cleaned or len(cleaned) > 64:
+        return None
+    if cleaned.upper() == 'UTC':
+        return timezone.utc
+    if '/' not in cleaned:
+        return None
+    try:
+        return ZoneInfo(cleaned)
+    except (ZoneInfoNotFoundError, ValueError):
+        return None
+
+
+def get_user_timezone(user=None) -> tzinfo:
+    """Resolves reporting timezone from X-Timezone header, et_tz cookie, user setting, or DEFAULT_TIMEZONE."""
+    if has_request_context():
+        header_tz = _parse_zoneinfo(request.headers.get('X-Timezone'))
+        if header_tz is not None:
+            return header_tz
+        cookie_tz = _parse_zoneinfo(request.cookies.get('et_tz'))
+        if cookie_tz is not None:
+            return cookie_tz
+
+    user_tz = _parse_zoneinfo(getattr(user, 'timezone', None)) if user is not None else None
+    if user_tz is not None:
+        return user_tz
+
+    default_name = (
+        current_app.config.get('DEFAULT_TIMEZONE', 'UTC')
+        if has_app_context()
+        else os.environ.get('DEFAULT_TIMEZONE', 'UTC')
+    )
+    return _parse_zoneinfo(default_name) or timezone.utc
+
+
+def local_now(user=None) -> datetime:
+    """Returns current datetime converted to the user's local reporting timezone."""
+    return utc_now().astimezone(get_user_timezone(user))
+
+
+def local_today(user=None) -> date:
+    """Returns today's calendar date in the user's local reporting timezone."""
+    return local_now(user).date()
 
 
 def round_money(value, places=2):

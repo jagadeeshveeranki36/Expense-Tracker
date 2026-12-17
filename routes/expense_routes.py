@@ -3,7 +3,6 @@
 import csv
 import io
 import math
-from datetime import datetime, timezone
 
 from flask import (
     Blueprint,
@@ -22,7 +21,7 @@ from flask_login import current_user, login_required
 from forms.expense_form import ExpenseForm
 from repositories.expense_repository import ExpenseRepository
 from services.expense_service import ExpenseService
-from utils.finance import CATEGORY_CHOICES, get_current_rates, round_money
+from utils.finance import CATEGORY_CHOICES, get_current_rates, local_now, round_money
 
 expense_bp = Blueprint('expense', __name__)
 
@@ -219,7 +218,7 @@ def download_csv_template():
     """Downloads a sample CSV template for easy bulk expense import."""
     output = io.StringIO()
     writer = csv.writer(output)
-    today_str = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+    today_str = local_now(current_user).strftime('%Y-%m-%d')
     writer.writerow(['Date', 'Category', 'Description', 'Amount', 'Currency'])
     writer.writerow([today_str, 'Food', 'Team Lunch', '450.00', current_user.currency])
     writer.writerow([today_str, 'Travel', 'Metro Pass', '120.00', current_user.currency])

@@ -1,6 +1,5 @@
 """Budget management and overspend alerting service."""
 
-from datetime import datetime, timezone
 from typing import Any, Optional
 
 from models.budget import Budget
@@ -10,13 +9,13 @@ from repositories.expense_repository import ExpenseRepository
 from services.category_tag_service import CategoryTagService
 from services.mail_service import send_budget_overrun_email
 from utils.cache import budget_alert_key, cache_store, invalidate_user_cache
-from utils.finance import convert_to_usd, get_current_rates, month_date_bounds, round_money
+from utils.finance import convert_to_usd, get_current_rates, local_now, month_date_bounds, round_money
 
 
 class BudgetService:
     @staticmethod
     def list_budgets(user: User, month: Optional[int] = None, year: Optional[int] = None) -> list[dict[str, Any]]:
-        now = datetime.now(timezone.utc)
+        now = local_now(user)
         m = month or now.month
         y = year or now.year
         rates = get_current_rates()
@@ -43,7 +42,7 @@ class BudgetService:
         month: Optional[int] = None,
         year: Optional[int] = None,
     ) -> Budget:
-        now = datetime.now(timezone.utc)
+        now = local_now(user)
         m = month or now.month
         y = year or now.year
         rates = get_current_rates()
@@ -85,7 +84,7 @@ class BudgetService:
 
     @staticmethod
     def delete_budget_by_category(user: User, category: str, month: Optional[int] = None, year: Optional[int] = None) -> None:
-        now = datetime.now(timezone.utc)
+        now = local_now(user)
         m = month or now.month
         y = year or now.year
         budget = BudgetRepository.get_by_category_period(user.id, category, m, y)
@@ -116,7 +115,7 @@ class BudgetService:
         limit_display = budget.limit_in(user.currency, rate_map)
 
         if total_spend > limit_display:
-            now = datetime.now(timezone.utc)
+            now = local_now(user)
             alert_key = budget_alert_key(user.id, year, month, category)
             is_current_month = (month == now.month and year == now.year)
             if notify_email and user.email and is_current_month and cache_store.get_json(alert_key) is None:

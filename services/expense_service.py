@@ -3,7 +3,7 @@
 import csv
 import io
 import os
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from typing import Any, Optional
 
 from flask import current_app
@@ -25,6 +25,7 @@ from utils.finance import (
     convert_from_usd,
     convert_to_usd,
     get_current_rates,
+    local_now,
     round_money,
     sanitize_spreadsheet_cell,
 )
@@ -50,7 +51,7 @@ class PDFExpensesReport(FPDF):
         self.cell(
             0,
             5,
-            f"Financial Ledger - Generated on {datetime.now(timezone.utc).strftime('%Y-%m-%d')}",
+            f"Financial Ledger - Generated on {local_now().strftime('%Y-%m-%d')}",
             new_x=XPos.LMARGIN,
             new_y=YPos.NEXT,
             align='C',

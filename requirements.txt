@@ -32,3 +32,4 @@ urllib3==2.8.1
 certifi==2026.11.20
 idna==3.22
 dnspython==2.9.2
+tzdata==2026.6

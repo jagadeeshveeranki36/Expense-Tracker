@@ -617,3 +617,137 @@ def test_legacy_api_errors_auth_edge_branches_and_upload_validation(app, client,
         with err_app.app_context():
             db.session.remove()
             db.engine.dispose()
+
+
+def test_timezone_asia_kolkata_reporting_boundaries_while_storing_utc(app, client, user_factory, auth_headers, monkeypatch):
+    from models.expense import Expense
+    from services.expense_service import ExpenseService
+    from utils import finance as fin_mod
+    from utils.finance import get_user_timezone, local_now
+
+    # 2026-03-31 18:29:59 UTC == 2026-03-31 23:59:59 IST
+    # 2026-03-31 18:30:00 UTC == 2026-04-01 00:00:00 IST (daily & monthly boundary!)
+    before_midnight_ist = datetime(2026, 3, 31, 18, 29, 59, tzinfo=timezone.utc)
+    after_midnight_ist = datetime(2026, 3, 31, 18, 30, 0, tzinfo=timezone.utc)
+    year_rollover_ist = datetime(2026, 12, 31, 18, 30, 0, tzinfo=timezone.utc)
+
+    user = user_factory(username='ist_u', email='ist@example.com', currency='INR')
+    hdr = auth_headers(user)
+
+    with app.app_context():
+        u = db.session.get(User, user.id)
+        BudgetService.set_budget(u, 'Food', 1000.0, currency='INR', month=3, year=2026)
+        BudgetService.set_budget(u, 'Food', 2000.0, currency='INR', month=4, year=2026)
+        exp_mar, _ = ExpenseService.create_expense(u, 300.0, 'INR', 'Food', 'March dinner', date(2026, 3, 31), notify_budget=False)
+        exp_apr, _ = ExpenseService.create_expense(u, 500.0, 'INR', 'Food', 'April chai', date(2026, 4, 1), notify_budget=False)
+        mar_id, apr_id = exp_mar.id, exp_apr.id
+        stored_mar = db.session.get(Expense, mar_id)
+        assert stored_mar.created_at is not None and stored_mar.created_at.tzinfo is None  # Stored cleanly as UTC naive timestamp
+
+    # Before 00:00 IST -> still March 31 in Asia/Kolkata
+    monkeypatch.setattr(fin_mod, 'utc_now', lambda: before_midnight_ist)
+    assert local_now().strftime('%Y-%m-%d %H:%M') == '2026-03-31 18:29'
+    with app.test_request_context('/', headers={'X-Timezone': 'Asia/Kolkata'}):
+        assert str(get_user_timezone()) == 'Asia/Kolkata'
+        assert local_now().strftime('%Y-%m-%d %H:%M') == '2026-03-31 23:59'
+
+    # At 18:30:00 UTC -> UTC is still March 31, but Asia/Kolkata rolled into April 1 (day=1, month=4)
+    monkeypatch.setattr(fin_mod, 'utc_now', lambda: after_midnight_ist)
+    cache_store.clear_all()
+
+    utc_dash = client.get('/api/v1/dashboard/summary', headers={**hdr, 'X-Timezone': 'UTC'}).get_json()
+    ist_dash = client.get('/api/v1/dashboard/summary', headers={**hdr, 'X-Timezone': 'Asia/Kolkata'}).get_json()
+    assert utc_dash['current_month_label'] == 'March 2026'
+    assert utc_dash['monthly_total'] == 300.0
+    assert utc_dash['total_budget_limit'] == 1000.0
+
+    assert ist_dash['current_month_label'] == 'April 2026'
+    assert ist_dash['monthly_total'] == 500.0
+    assert ist_dash['daily_average'] == 500.0  # Day 1 in Asia/Kolkata, not / 31!
+    assert ist_dash['total_budget_limit'] == 2000.0
+    assert ist_dash['budget_utilization_pct'] == 25.0
+
+    # Reports summary & cookie-based et_tz also respect Asia/Kolkata boundary cleanly
+    client.set_cookie('et_tz', 'Asia/Kolkata')
+    rep = client.get('/api/v1/reports/summary', headers=hdr).get_json()
+    assert rep['stats']['monthly_total'] == 500.0
+    assert rep['stats']['budget_remaining'] == 1500.0
+    assert rep['bar']['labels'][-1] == 'Apr 2026'
+
+    # Year boundary crossing: 2026-12-31 18:30:00 UTC -> 2027-01-01 in Asia/Kolkata
+    monkeypatch.setattr(fin_mod, 'utc_now', lambda: year_rollover_ist)
+    cache_store.clear_all()
+    ist_ny = client.get('/api/v1/dashboard/summary', headers={**hdr, 'X-Timezone': 'Asia/Kolkata'}).get_json()
+    assert ist_ny['current_month_label'] == 'January 2027'
+    assert apr_id > mar_id
+
+
+def test_production_preflight_boot_migrations_cookies_proxy_and_logging(tmp_path, monkeypatch):
+    import json
+    import logging
+
+    from flask import jsonify
+
+    from config import ProductionConfig
+    from utils.security import JsonLogFormatter, get_client_ip
+
+    # 1. Missing or placeholder production secrets MUST abort startup
+    monkeypatch.setattr(ProductionConfig, 'SECRET_KEY', '')
+    monkeypatch.setattr(ProductionConfig, 'WTF_CSRF_SECRET_KEY', '')
+    monkeypatch.setattr(ProductionConfig, 'JWT_SECRET_KEY', '')
+    try:
+        create_app('prod')
+        assert False, 'Expected RuntimeError when production secrets are missing'
+    except RuntimeError as exc:
+        assert 'Production startup aborted' in str(exc)
+
+    # 2. Valid ProductionConfig -> Alembic upgrade, Redis fallback, ProxyFix (1 hop), /health 200, Secure cookies, JSON logs
+    db_file = tmp_path / 'prod_preflight.db'
+    monkeypatch.setattr(ProductionConfig, 'SECRET_KEY', 'prod-preflight-secret-key-at-least-32-chars!')
+    monkeypatch.setattr(ProductionConfig, 'WTF_CSRF_SECRET_KEY', 'prod-preflight-csrf-key-at-least-32-chars!')
+    monkeypatch.setattr(ProductionConfig, 'JWT_SECRET_KEY', 'prod-preflight-jwt-key-at-least-32-chars!')
+    monkeypatch.setattr(ProductionConfig, 'SQLALCHEMY_DATABASE_URI', f'sqlite:///{db_file.as_posix()}')
+    monkeypatch.setattr(ProductionConfig, 'REDIS_URL', 'redis://127.0.0.1:6399/0')
+    monkeypatch.setattr(ProductionConfig, 'TRUSTED_PROXY_COUNT', 1)
+    monkeypatch.setattr(ProductionConfig, 'DEFAULT_TIMEZONE', 'Asia/Kolkata')
+
+    prod_app = create_app('prod')
+    try:
+        assert prod_app.config['DEBUG'] is False
+        assert prod_app.config['SESSION_COOKIE_SECURE'] is True
+        assert prod_app.config['REMEMBER_COOKIE_SECURE'] is True
+        assert prod_app.config['TRUSTED_PROXY_COUNT'] == 1
+        assert prod_app.config['DEFAULT_TIMEZONE'] == 'Asia/Kolkata'
+
+        @prod_app.route('/_ip')
+        def _ip_probe():
+            return jsonify({'ip': get_client_ip()})
+
+        client = prod_app.test_client()
+        health = client.get('/health')
+        assert health.status_code == 200 and health.get_json() == {'status': 'ok'}
+
+        # Redis unreachable -> graceful in-memory fallback
+        cache_store.set_json('preflight:test', {'ok': 1}, ttl_seconds=30)
+        assert cache_store.get_json('preflight:test') == {'ok': 1}
+        cache_store.clear_all()
+
+        # Render 1-hop ingress ProxyFix normalizes client IP without trusting spoofed left-most header
+        ip_resp = client.get(
+            '/_ip',
+            environ_base={'REMOTE_ADDR': '10.0.0.2'},
+            headers={'X-Forwarded-For': '203.0.113.7, 198.51.100.1'},
+        )
+        assert ip_resp.get_json()['ip'] == '198.51.100.1'
+
+        # Production logger outputs valid JSON via JsonLogFormatter
+        has_json_formatter = any(isinstance(h.formatter, JsonLogFormatter) for h in prod_app.logger.handlers)
+        assert has_json_formatter
+        rec = logging.LogRecord('expense_tracker', logging.INFO, __file__, 1, 'preflight_ok', (), None)
+        parsed = json.loads(prod_app.logger.handlers[0].formatter.format(rec))
+        assert parsed['message'] == 'preflight_ok'
+        assert db_file.exists()
+    finally:
+        with prod_app.app_context():
+            db.session.remove()
+            db.engine.dispose()

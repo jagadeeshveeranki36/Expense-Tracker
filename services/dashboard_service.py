@@ -1,7 +1,6 @@
 """Cached dashboard & reports aggregate computation service."""
 
 import calendar
-from datetime import datetime, timezone
 from typing import Any
 
 from models.user import User
@@ -15,6 +14,7 @@ from utils.finance import (
     get_conversions,
     get_current_rates,
     get_exchange_rates_snapshot,
+    local_now,
     month_date_bounds,
     round_money,
     subtract_months,
@@ -24,8 +24,10 @@ from utils.finance import (
 class DashboardService:
     @staticmethod
     def get_dashboard_summary(user: User) -> dict[str, Any]:
-        now = datetime.now(timezone.utc)
-        cache_key = f"{user_cache_prefix(user.id)}dashboard:{user.currency}:{now.strftime('%Y-%m-%d')}"
+        now = local_now(user)
+        tz_label = str(now.tzinfo or 'UTC')
+        tz_suffix = '' if tz_label == 'UTC' else f':{tz_label}'
+        cache_key = f"{user_cache_prefix(user.id)}dashboard:{user.currency}:{now.strftime('%Y-%m-%d')}{tz_suffix}"
         cached = cache_store.get_json(cache_key)
         if isinstance(cached, dict):
             return cached
@@ -172,8 +174,10 @@ class DashboardService:
 
     @staticmethod
     def get_reports_summary(user: User) -> dict[str, Any]:
-        now = datetime.now(timezone.utc)
-        cache_key = f"{user_cache_prefix(user.id)}reports:{user.currency}:{now.strftime('%Y-%m-%d')}"
+        now = local_now(user)
+        tz_label = str(now.tzinfo or 'UTC')
+        tz_suffix = '' if tz_label == 'UTC' else f':{tz_label}'
+        cache_key = f"{user_cache_prefix(user.id)}reports:{user.currency}:{now.strftime('%Y-%m-%d')}{tz_suffix}"
         cached = cache_store.get_json(cache_key)
         if isinstance(cached, dict):
             return cached

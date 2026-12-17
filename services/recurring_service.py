@@ -11,7 +11,7 @@ from repositories.user_repository import UserRepository
 from services.category_tag_service import CategoryTagService
 from services.expense_service import ExpenseService
 from utils.cache import invalidate_user_cache
-from utils.finance import convert_to_usd, get_current_rates, round_money
+from utils.finance import convert_to_usd, get_current_rates, local_today, round_money
 
 
 def advance_run_date(current_date: date, frequency: str) -> date:
@@ -137,7 +137,7 @@ class RecurringService:
     @staticmethod
     def process_due(as_of: Optional[date] = None, user_id: Optional[int] = None) -> int:
         """Materializes due recurring expenses up to `as_of` and advances `next_run_date`."""
-        target_date = as_of or datetime.now(timezone.utc).date()
+        target_date = as_of or local_today()
         due_items = RecurringRepository.list_due(target_date, user_id=user_id)
         created_count = 0
 

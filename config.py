@@ -29,6 +29,7 @@ class Config:
     PORT = int(os.environ.get('PORT', '5000'))
     DEBUG = os.environ.get('FLASK_DEBUG', 'false').lower() in ('1', 'true', 'yes')
     TRUSTED_PROXY_COUNT = max(int(os.environ.get('TRUSTED_PROXY_COUNT', '0')), 0)
+    DEFAULT_TIMEZONE = os.environ.get('DEFAULT_TIMEZONE', 'UTC')
     CORS_ORIGINS = [
         origin.strip()
         for origin in os.environ.get('CORS_ORIGINS', '').split(',')

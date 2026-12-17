@@ -45,6 +45,18 @@
   document.documentElement.setAttribute('data-theme', initialTheme);
   document.documentElement.setAttribute('data-bs-theme', initialTheme);
 
+  // Sync browser IANA timezone (e.g. Asia/Kolkata) so server-side daily/monthly boundaries match local time
+  try {
+    var detectedTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (detectedTz && detectedTz.length <= 64) {
+      var expectedCookie = 'et_tz=' + encodeURIComponent(detectedTz);
+      if (document.cookie.indexOf(expectedCookie) === -1) {
+        var secureAttr = window.location.protocol === 'https:' ? '; Secure' : '';
+        document.cookie = expectedCookie + '; path=/; max-age=2592000; SameSite=Lax' + secureAttr;
+      }
+    }
+  } catch (e) { /* Ignore unsupported Intl implementations */ }
+
   document.addEventListener('DOMContentLoaded', function () {
     applyTheme(getPreferredTheme());
 
