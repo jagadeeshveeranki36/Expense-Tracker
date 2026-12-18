@@ -8,6 +8,16 @@ from repositories.category_tag_repository import CategoryTagRepository
 from utils.cache import invalidate_user_cache
 from utils.finance import CATEGORIES, VALID_CATEGORIES
 
+_CATEGORY_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ('Food', ('food', 'grocer', 'dining', 'restaurant', 'cafe', 'coffee', 'lunch', 'dinner', 'breakfast', 'snack', 'meal', 'bakery')),
+    ('Travel', ('travel', 'transport', 'transit', 'flight', 'train', 'metro', 'taxi', 'cab', 'uber', 'ola', 'bus', 'fuel', 'petrol', 'diesel', 'parking', 'toll', 'hotel')),
+    ('Bills', ('bill', 'utilit', 'rent', 'housing', 'electric', 'water', 'internet', 'wifi', 'broadband', 'phone', 'mobile', 'recharge', 'subscription', 'insurance', 'tax')),
+    ('Shopping', ('shop', 'retail', 'apparel', 'cloth', 'amazon', 'flipkart', 'store', 'mall', 'electronics', 'gift')),
+    ('Entertainment', ('entertain', 'movie', 'cinema', 'music', 'concert', 'netflix', 'spotify', 'game', 'gaming', 'streaming')),
+    ('Healthcare', ('health', 'medic', 'doctor', 'pharmacy', 'hospital', 'clinic', 'dental', 'optical', 'wellness')),
+    ('Education', ('educat', 'tuition', 'school', 'college', 'course', 'book', 'learning', 'udemy', 'coursera', 'exam')),
+)
+
 
 class CategoryTagService:
     @staticmethod
@@ -31,10 +41,19 @@ class CategoryTagService:
     @staticmethod
     def resolve_valid_category(user_id: int, raw_category: str) -> str:
         clean = (raw_category or '').strip()
+        if not clean:
+            return 'Others'
         if clean in VALID_CATEGORIES:
             return clean
-        if clean and CategoryTagRepository.get_category_by_name(user_id, clean) is not None:
+        low = clean.lower()
+        for valid_cat in VALID_CATEGORIES:
+            if valid_cat.lower() == low:
+                return valid_cat
+        if CategoryTagRepository.get_category_by_name(user_id, clean) is not None:
             return clean
+        for canonical, keywords in _CATEGORY_KEYWORDS:
+            if any(kw in low for kw in keywords):
+                return canonical
         return 'Others'
 
     @staticmethod

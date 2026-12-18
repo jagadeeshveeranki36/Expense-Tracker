@@ -48,7 +48,7 @@
     <div class="surface-card p-3 p-md-4 mb-4 alert-warning-surface" role="alert">
       <div class="d-flex align-items-center gap-2 mb-2">
         <i class="bi bi-exclamation-triangle-fill text-warning-token" aria-hidden="true"></i>
-        <h2 class="h6 text-warning-token mb-0">CSV import report ({{ csv_import_errors|length }} skipped)</h2>
+        <h2 class="h6 text-warning-token mb-0">Statement import report ({{ csv_import_errors|length }} skipped)</h2>
       </div>
       <div class="table-responsive">
         <table class="table-custom">
@@ -142,17 +142,17 @@
     <div class="col-lg-4">
       <div class="surface-card p-4 h-100 d-flex flex-column justify-content-between">
         <div>
-          <h2 class="h6 mb-1">Import CSV statement</h2>
-          <p class="small text-muted-token mb-3">Columns: Date, Category, Amount, Currency, Description</p>
+          <h2 class="h6 mb-1">Import statement</h2>
+          <p class="small text-muted-token mb-3">Supports CSV, Excel (.xlsx), Word (.docx), or PDF statements</p>
           <form method="POST" action="{{ url_for('expense.import_csv') }}" enctype="multipart/form-data">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="mb-3">
-              <label for="csv_file" class="form-label">CSV file</label>
-              <input id="csv_file" name="file" type="file" accept=".csv,text/csv" class="form-control" required>
+              <label for="csv_file" class="form-label">Statement file</label>
+              <input id="csv_file" name="file" type="file" accept=".csv,.tsv,.txt,.xlsx,.xlsm,.docx,.pdf,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf" class="form-control" required>
             </div>
             <button type="submit" class="btn btn-accent btn-sm w-100">
               <i class="bi bi-cloud-upload" aria-hidden="true"></i>
-              <span>Import CSV</span>
+              <span>Import file</span>
             </button>
           </form>
         </div>

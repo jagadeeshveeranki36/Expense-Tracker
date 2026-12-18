@@ -3,6 +3,7 @@
 import csv
 import io
 import math
+from urllib.parse import urlparse
 
 from flask import (
     Blueprint,
@@ -20,7 +21,7 @@ from flask_login import current_user, login_required
 
 from forms.expense_form import ExpenseForm
 from repositories.expense_repository import ExpenseRepository
-from services.expense_service import ExpenseService
+from services.expense_service import SUPPORTED_IMPORT_EXTENSIONS, ExpenseService
 from utils.finance import CATEGORY_CHOICES, get_current_rates, local_now, round_money
 
 expense_bp = Blueprint('expense', __name__)
@@ -40,6 +41,15 @@ class _SlicePagination:
         self.has_next = self.page < self.pages
         self.prev_num = self.page - 1 if self.has_prev else None
         self.next_num = self.page + 1 if self.has_next else None
+
+
+def _safe_referrer_or(fallback_endpoint: str) -> str:
+    ref = (request.referrer or '').strip()
+    if ref:
+        parsed = urlparse(ref)
+        if not parsed.netloc or parsed.netloc == request.host:
+            return ref
+    return url_for(fallback_endpoint)
 
 
 def _flash_budget_overrun(overrun) -> None:
@@ -118,7 +128,7 @@ def add_expense():
             for error in errors:
                 flash(f"{getattr(form, field).label.text}: {error}", 'danger')
 
-    return redirect(request.referrer or url_for('dashboard.index'))
+    return redirect(_safe_referrer_or('dashboard.index'))
 
 
 @expense_bp.route('/edit/<int:id>', methods=['GET', 'POST'])
@@ -161,7 +171,7 @@ def delete_expense(id: int):
         flash('Expense has been deleted.', 'success')
     except LookupError:
         flash('Unauthorized action.', 'danger')
-    return redirect(request.referrer or url_for('expense.list_expenses'))
+    return redirect(_safe_referrer_or('expense.list_expenses'))
 
 
 @expense_bp.route('/export/csv')
@@ -231,28 +241,35 @@ def download_csv_template():
 @expense_bp.route('/import/csv', methods=['POST'])
 @login_required
 def import_csv():
-    """Imports CSV expenses and builds a detailed per-row error report for skipped rows."""
+    """Imports CSV, Excel, Word, or PDF statements with a per-row error report for skipped rows."""
     file = request.files.get('file')
-    if not file or not (file.filename or '').lower().endswith('.csv'):
-        flash('Please upload a valid CSV file.', 'danger')
+    filename = (file.filename or '').strip() if file else ''
+    ext = ''
+    if '.' in filename:
+        ext = '.' + filename.rsplit('.', 1)[1].lower()
+    if not file or ext not in SUPPORTED_IMPORT_EXTENSIONS:
+        flash('Unsupported file format. Please upload a CSV, Excel (.xlsx/.xlsm), Word (.docx), or PDF (.pdf) file.', 'danger')
         return redirect(url_for('expense.list_expenses'))
 
     try:
         raw_bytes = file.stream.read()
-        imported_count, row_errors = ExpenseService.import_csv_bytes(current_user, raw_bytes)
+        imported_count, row_errors = ExpenseService.import_statement_bytes(current_user, raw_bytes, filename)
         if request.headers.get('Accept') == 'application/json':
             return jsonify({'imported_count': imported_count, 'errors': row_errors}), 200
         if row_errors:
-            session['csv_import_errors'] = row_errors
+            session['csv_import_errors'] = [
+                {'row': err['row'], 'reason': str(err['reason'])[:160]}
+                for err in row_errors[:25]
+            ]
 
         if imported_count > 0 and row_errors:
-            flash(f'Imported {imported_count} entries with {len(row_errors)} skipped row(s). See error report below.', 'warning')
+            flash(f'Imported {imported_count} entries with {len(row_errors)} skipped row(s). See report below.', 'warning')
         elif imported_count > 0:
             flash(f'Successfully imported {imported_count} expense entries!', 'success')
         else:
-            flash('No valid expense rows found in the uploaded CSV. Check the row errors below.', 'danger')
+            flash('No valid expense rows found in the uploaded file. Check the report below.', 'danger')
     except Exception as e:
-        flash(f'Failed to import CSV: {str(e)}', 'danger')
+        flash(f'Failed to import file: {str(e)}', 'danger')
 
     return redirect(url_for('expense.list_expenses'))
 

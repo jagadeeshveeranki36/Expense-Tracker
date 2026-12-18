@@ -98,3 +98,109 @@ def test_csv_import_error_report_and_formula_exports(app, client, user_factory):
     # Web GDPR download & profile
     assert client.get('/auth/profile').status_code == 200
     assert client.get('/auth/export-data').status_code == 200
+
+
+def test_multiformat_statement_imports_report_csv_excel_word_and_pdf(app, client, user_factory):
+    from datetime import date
+
+    from docx import Document as DocxDocument
+    from openpyxl import Workbook
+
+    from models.expense import Expense
+
+    user = user_factory(username='fmt_user', email='fmt@example.com', password='ValidPassword!123', currency='USD')
+    _login_web(client, 'fmt@example.com', 'ValidPassword!123')
+
+    # 1. Multi-section Monthly Expense Report CSV with banner currency hint, budget table, TOTAL row & Payment Method
+    report_csv = (
+        "Monthly Expense Report - December 2026 (amounts in INR)\n\n"
+        "Category,Budget,Actual,Difference,% of Total Spend,Status\n"
+        "Food & Groceries,8000,1850,6150,100.0%,Within budget\n"
+        "Entertainment,2500,0,2500,0.0%,Within budget\n"
+        "TOTAL,42500,1850,40650,100.0%,Within budget\n\n"
+        "Transactions\n"
+        "Date,Category,Description,Amount,Payment Method\n"
+        "2026-12-03,Food & Groceries,Weekly vegetables and groceries (example row),1850,UPI\n"
+    ).encode('utf-8')
+    r_csv = client.post(
+        '/expenses/import/csv',
+        data={'file': (io.BytesIO(report_csv), 'monthly_report.csv')},
+        headers={'Accept': 'application/json'},
+        content_type='multipart/form-data',
+    )
+    assert r_csv.status_code == 200
+    j_csv = r_csv.get_json()
+    assert j_csv['imported_count'] == 1
+    assert j_csv['errors'] == []
+
+    # 2. Excel (.xlsx) import with banner, native date cell, and Debit/Credit columns
+    wb = Workbook()
+    ws = wb.active
+    ws.append(['Monthly Expense Summary (amounts in USD)'])
+    ws.append(['Date', 'Category', 'Merchant', 'Debit', 'Credit'])
+    ws.append([date(2026, 12, 4), 'Travel & Transport', 'Metro Card', 25.50, None])
+    ws.append([date(2026, 12, 5), 'Bills & Utilities', 'Cashback Credit', None, 10.00])
+    xlsx_buf = io.BytesIO()
+    wb.save(xlsx_buf)
+    r_xlsx = client.post(
+        '/expenses/import/csv',
+        data={'file': (io.BytesIO(xlsx_buf.getvalue()), 'statement.xlsx')},
+        headers={'Accept': 'application/json'},
+        content_type='multipart/form-data',
+    )
+    assert r_xlsx.status_code == 200
+    assert r_xlsx.get_json()['imported_count'] == 1
+    assert r_xlsx.get_json()['errors'] == []
+
+    # 3. Word (.docx) import with paragraph currency hint + structured table
+    doc = DocxDocument()
+    doc.add_paragraph('Expenses Ledger - Q4 (amounts in EUR)')
+    tbl = doc.add_table(rows=2, cols=4)
+    for col_i, title in enumerate(['Date', 'Category', 'Description', 'Amount']):
+        tbl.cell(0, col_i).text = title
+    for col_i, val in enumerate(['2026-12-06', 'Shopping & Retail', 'Bookstore', '32.00']):
+        tbl.cell(1, col_i).text = val
+    docx_buf = io.BytesIO()
+    doc.save(docx_buf)
+    r_docx = client.post(
+        '/expenses/import/csv',
+        data={'file': (io.BytesIO(docx_buf.getvalue()), 'ledger.docx')},
+        headers={'Accept': 'application/json'},
+        content_type='multipart/form-data',
+    )
+    assert r_docx.status_code == 200
+    assert r_docx.get_json()['imported_count'] == 1
+    assert r_docx.get_json()['errors'] == []
+
+    # 4. PDF (.pdf) round-trip import using app's own exported PDF ledger
+    pdf_bytes = client.get('/expenses/export/pdf').data
+    assert pdf_bytes.startswith(b'%PDF-')
+    r_pdf = client.post(
+        '/expenses/import/csv',
+        data={'file': (io.BytesIO(pdf_bytes), 'expenses_report.pdf')},
+        headers={'Accept': 'application/json'},
+        content_type='multipart/form-data',
+    )
+    assert r_pdf.status_code == 200
+    assert r_pdf.get_json()['imported_count'] == 3
+    assert r_pdf.get_json()['errors'] == []
+
+    # 5. Unsupported extension rejected cleanly
+    bad_ext = client.post(
+        '/expenses/import/csv',
+        data={'file': (io.BytesIO(b'bad'), 'malware.exe')},
+        content_type='multipart/form-data',
+        follow_redirects=True,
+    )
+    assert bad_ext.status_code == 200
+    assert b'Unsupported file format' in bad_ext.data
+
+    with app.app_context():
+        exps = Expense.query.filter_by(user_id=user.id).order_by(Expense.id.asc()).all()
+        assert exps[0].category == 'Food'
+        assert exps[0].currency == 'INR'
+        assert exps[0].original_amount == 1850.0
+        assert 'UPI' in exps[0].description
+        assert exps[1].category == 'Travel'
+        assert exps[2].category == 'Shopping'
+        assert exps[2].currency == 'EUR'
