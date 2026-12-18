@@ -39,7 +39,10 @@
 
         <div class="col-md-6">
           <label for="category" class="form-label">Category</label>
-          {{ form.category(id="category", class="form-select") }}
+          {{ form.category(id="category", class="form-select", required=True) }}
+          {% for error in form.category.errors %}
+            <div class="small text-danger-token mt-1 fw-medium">{{ error }}</div>
+          {% endfor %}
         </div>
 
         <div class="col-md-6">

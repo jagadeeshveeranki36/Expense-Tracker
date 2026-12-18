@@ -16,9 +16,12 @@ class ExpenseForm(FlaskForm):
         DataRequired(message="Currency is required")
     ])
 
-    category = SelectField('Category', choices=CATEGORY_CHOICES, validators=[
-        DataRequired(message="Category is required")
-    ])
+    category = SelectField(
+        'Category',
+        choices=[('', 'Select category')] + CATEGORY_CHOICES,
+        default='',
+        validators=[DataRequired(message="Category is required")],
+    )
 
     description = StringField('Description', validators=[
         Optional(),

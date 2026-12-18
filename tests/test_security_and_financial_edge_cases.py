@@ -205,6 +205,17 @@ def test_web_edit_delete_profile_errors_and_redis_backoff(app, client, user_fact
     _solve_and_login_web(client, 'webu@example.com', 'ValidPassword!123')
 
     today_str = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+    dash_html = client.get('/dashboard').data.decode('utf-8')
+    assert 'value="">Select category</option>' in dash_html
+
+    # Submitting without choosing a category must be rejected instead of defaulting to Food
+    missing_cat = client.post(
+        '/expenses/add',
+        data={'amount': '15.00', 'currency': 'USD', 'category': '', 'description': 'No cat', 'date': today_str},
+        follow_redirects=True,
+    )
+    assert b'Category is required' in missing_cat.data
+
     client.post(
         '/expenses/add',
         data={'amount': '42.00', 'currency': 'USD', 'category': 'Food', 'description': 'Lunch', 'date': today_str},
