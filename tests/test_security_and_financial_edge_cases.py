@@ -237,6 +237,10 @@ def test_web_edit_delete_profile_errors_and_redis_backoff(app, client, user_fact
     assert edit_post.status_code == 200
     assert b'Taxi' in edit_post.data
 
+    # Delete expense form submits directly without confirmation modal popup
+    exp_list_html = client.get('/expenses/').data
+    assert b'confirmDeleteModal' not in exp_list_html
+
     # Delete web POST + unauthorized expense ID check
     del_resp = client.post(f'/expenses/delete/{exp_id}', follow_redirects=True)
     assert del_resp.status_code == 200
