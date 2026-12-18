@@ -165,11 +165,31 @@ def edit_expense(id: int):
 @expense_bp.route('/delete/<int:id>', methods=['POST'])
 @login_required
 def delete_expense(id: int):
-    """CRUD: Delete an expense."""
+    """CRUD: Delete an expense (supports JSON in-place deletion to preserve scroll position)."""
+    wants_json = request.headers.get('Accept') == 'application/json'
     try:
         ExpenseService.delete_expense(current_user, id)
+        if wants_json:
+            rates = get_current_rates()
+            query, _ = ExpenseRepository.build_filtered_query(
+                current_user.id, request.args, current_user.currency, rates
+            )
+            matching_all = query.all()
+            cnt = len(matching_all)
+            tot = round_money(sum(exp.amount_in(current_user.currency, rates) for exp in matching_all))
+            avg = round_money(tot / cnt) if cnt > 0 else 0.0
+            sym = current_user.currency_symbol
+            return jsonify({
+                'success': True,
+                'message': 'Expense has been deleted.',
+                'filtered_count': cnt,
+                'filtered_total_formatted': f"{sym}{tot:,.2f}",
+                'filtered_average_formatted': f"{sym}{avg:,.2f}",
+            }), 200
         flash('Expense has been deleted.', 'success')
     except LookupError:
+        if wants_json:
+            return jsonify({'success': False, 'error': 'Unauthorized action.'}), 404
         flash('Unauthorized action.', 'danger')
     return redirect(_safe_referrer_or('expense.list_expenses'))
 

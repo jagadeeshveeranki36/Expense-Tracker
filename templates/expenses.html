@@ -31,15 +31,15 @@
   <div class="summary-strip mb-4 reveal-up">
     <div class="summary-metric">
       <div class="kpi-label">Matching entries</div>
-      <div class="kpi-value mt-1 num-tabular">{{ filtered_count }}</div>
+      <div id="expenses-summary-count" class="kpi-value mt-1 num-tabular">{{ filtered_count }}</div>
     </div>
     <div class="summary-metric">
       <div class="kpi-label">Total ({{ current_user.currency }})</div>
-      <div class="kpi-value mt-1 num-tabular">{{ current_user.currency_symbol }}{{ "{:,.2f}".format(filtered_total) }}</div>
+      <div id="expenses-summary-total" class="kpi-value mt-1 num-tabular">{{ current_user.currency_symbol }}{{ "{:,.2f}".format(filtered_total) }}</div>
     </div>
     <div class="summary-metric">
       <div class="kpi-label">Average entry</div>
-      <div class="kpi-value mt-1 num-tabular">{{ current_user.currency_symbol }}{{ "{:,.2f}".format(filtered_average) }}</div>
+      <div id="expenses-summary-average" class="kpi-value mt-1 num-tabular">{{ current_user.currency_symbol }}{{ "{:,.2f}".format(filtered_average) }}</div>
     </div>
   </div>
 

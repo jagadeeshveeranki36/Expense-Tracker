@@ -121,6 +121,12 @@ def test_multiformat_statement_imports_report_csv_excel_word_and_pdf(app, client
         "Transactions\n"
         "Date,Category,Description,Amount,Payment Method\n"
         "2026-12-03,Food & Groceries,Weekly vegetables and groceries (example row),1850,UPI\n"
+        "2026-12-04,,,,\n"
+        "2026-12-05,Food,,-,\n"
+        "2026-12-06,,Sample blank row,N/A,\n"
+        ",,,,\n"
+        "Notes: Replace the example row above before uploading\n"
+        "Prepared for monthly statement review\n"
     ).encode('utf-8')
     r_csv = client.post(
         '/expenses/import/csv',

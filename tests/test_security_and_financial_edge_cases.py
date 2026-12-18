@@ -240,6 +240,38 @@ def test_web_edit_delete_profile_errors_and_redis_backoff(app, client, user_fact
     # Delete expense form submits directly without confirmation modal popup
     exp_list_html = client.get('/expenses/').data
     assert b'confirmDeleteModal' not in exp_list_html
+    assert b'expenses-summary-count' in exp_list_html
+
+    # AJAX JSON delete updates summary without redirect/scroll jump, and 404 JSON on missing ID
+    ajax_add = client.post(
+        '/expenses/add',
+        data={
+            'amount': '12.50',
+            'currency': 'USD',
+            'category': 'Food',
+            'date': '2026-11-10',
+            'description': 'AjaxDeleteTarget',
+        },
+        follow_redirects=False,
+    )
+    assert ajax_add.status_code in (200, 302)
+    with app.app_context():
+        from models.expense import Expense
+        ajax_exp = Expense.query.filter_by(user_id=user.id, description='AjaxDeleteTarget').first()
+        assert ajax_exp is not None
+        ajax_exp_id = ajax_exp.id
+
+    ajax_del = client.post(f'/expenses/delete/{ajax_exp_id}', headers={'Accept': 'application/json'})
+    assert ajax_del.status_code == 200
+    ajax_json = ajax_del.get_json()
+    assert ajax_json['success'] is True
+    assert ajax_json['filtered_count'] == 1
+    assert 'filtered_total_formatted' in ajax_json
+    assert 'filtered_average_formatted' in ajax_json
+
+    ajax_missing = client.post('/expenses/delete/999999', headers={'Accept': 'application/json'})
+    assert ajax_missing.status_code == 404
+    assert ajax_missing.get_json()['success'] is False
 
     # Delete web POST + unauthorized expense ID check
     del_resp = client.post(f'/expenses/delete/{exp_id}', follow_redirects=True)

@@ -137,7 +137,7 @@
       }) + suffix;
     });
 
-    // 4. Modal (#expenseModal)
+    // 4. Modal (#expenseModal) & In-Place Row Deletion (preserves scroll position)
     var expenseModal = document.getElementById('expenseModal');
     if (expenseModal) {
       document.querySelectorAll('.open-add-expense-modal').forEach(function (trigger) {
@@ -150,6 +150,45 @@
         if (e.target === expenseModal) closeModal(expenseModal);
       });
     }
+
+    document.querySelectorAll('.delete-expense-form').forEach(function (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var btn = form.querySelector('button[type="submit"]');
+        var row = form.closest('tr');
+        var tbody = row ? row.parentElement : null;
+        if (btn) btn.disabled = true;
+
+        fetch(form.action + window.location.search, {
+          method: 'POST',
+          body: new FormData(form),
+          headers: { 'Accept': 'application/json' },
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (res) {
+            if (res && res.success) {
+              if (row) row.remove();
+              var cEl = document.getElementById('expenses-summary-count');
+              var tEl = document.getElementById('expenses-summary-total');
+              var aEl = document.getElementById('expenses-summary-average');
+              if (cEl && res.filtered_count !== undefined) cEl.textContent = String(res.filtered_count);
+              if (tEl && res.filtered_total_formatted) tEl.textContent = res.filtered_total_formatted;
+              if (aEl && res.filtered_average_formatted) aEl.textContent = res.filtered_average_formatted;
+              showToast(res.message || 'Expense has been deleted.', 'success');
+              if (tbody && tbody.querySelectorAll('tr').length === 0) {
+                window.location.reload();
+              }
+            } else {
+              if (btn) btn.disabled = false;
+              showToast((res && res.error) || 'Could not delete expense.', 'danger');
+            }
+          })
+          .catch(function () {
+            if (btn) btn.disabled = false;
+            form.submit();
+          });
+      });
+    });
 
     // 5. Mobile sidebar drawer
     var sidebar = document.getElementById('sidebar-navigation');

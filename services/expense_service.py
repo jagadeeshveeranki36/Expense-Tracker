@@ -633,12 +633,8 @@ class ExpenseService:
             if header_map is None and has_any_tx_header:
                 continue
             if len(non_empty) == 1 and has_any_structured_row:
-                if not _PDF_ROW_RE.match(non_empty[0]) and first_low not in _FOOTER_LABELS:
-                    if has_any_tx_header or any(
-                        tok in non_empty[0].lower()
-                        for tok in ('report', 'ledger', 'generated on', 'page ', 'transactions', 'summary', 'amount (')
-                    ) or ('date' in non_empty[0].lower() and 'amount' in non_empty[0].lower()):
-                        continue
+                if not _PDF_ROW_RE.match(non_empty[0]):
+                    continue
                 elif first_low in _FOOTER_LABELS:
                     continue
 
@@ -652,7 +648,6 @@ class ExpenseService:
                     desc_idx = header_map.get('description')
                     orig_amt_idx = header_map.get('original_amount')
                     amt_idx = header_map.get('amount')
-                    credit_idx = header_map.get('credit')
                     cur_idx = header_map.get('currency')
                     pm_idx = header_map.get('payment_method')
 
@@ -670,14 +665,10 @@ class ExpenseService:
                         raw_amt = row[amt_idx]
 
                     raw_amt_str = str(raw_amt or '').strip()
-                    if (not raw_amt_str or raw_amt_str in {'-', '—', 'N/A', 'nil'}) and credit_idx is not None and credit_idx < len(row):
-                        if row[credit_idx].strip():
-                            continue
+                    if not raw_amt_str or raw_amt_str in {'-', '—', 'N/A', 'nil'}:
+                        continue
                     if re.search(r'\bCR\s*$', raw_amt_str, re.IGNORECASE):
                         continue
-
-                    if not raw_amt_str:
-                        raise ValueError('Missing amount')
 
                     original_amount = _parse_statement_amount(raw_amt_str)
                     expense_currency = (
