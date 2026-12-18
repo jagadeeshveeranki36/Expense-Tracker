@@ -26,10 +26,12 @@ from services.budget_service import BudgetService
 from services.category_tag_service import CategoryTagService
 from utils.cache import invalidate_user_cache
 from utils.finance import (
+    FALLBACK_RATES,
     convert_from_usd,
     convert_to_usd,
     get_current_rates,
     local_now,
+    local_today,
     round_money,
     sanitize_spreadsheet_cell,
 )
@@ -46,16 +48,16 @@ SUPPORTED_IMPORT_EXTENSIONS = ('.csv', '.tsv', '.txt', '.xlsx', '.xlsm', '.docx'
 
 _DATE_HEADER_NAMES = {
     'date', 'txn date', 'transaction date', 'posting date', 'value date',
-    'spent on', 'expense date', 'day',
+    'spent on', 'expense date', 'purchase date', 'day',
 }
-_CATEGORY_HEADER_NAMES = {'category', 'cat', 'expense category', 'type', 'group'}
+_CATEGORY_HEADER_NAMES = {'category', 'cat', 'expense category', 'subcategory', 'sub-category', 'type', 'group'}
 _DESC_HEADER_NAMES = {
     'description', 'desc', 'merchant', 'payee', 'particulars',
-    'narration', 'details', 'memo', 'note', 'notes', 'item',
+    'narration', 'details', 'memo', 'note', 'notes', 'item', 'item name',
 }
 _AMOUNT_HEADER_NAMES = {
-    'amount', 'debit', 'withdrawal', 'spent', 'expense',
-    'outflow', 'total', 'value', 'amt',
+    'amount', 'debit', 'withdrawal', 'spent', 'expense', 'expense amount',
+    'outflow', 'total', 'value', 'amt', 'cost', 'price', 'paid', 'amount paid',
 }
 _CREDIT_HEADER_NAMES = {'credit', 'deposit', 'inflow'}
 _CURRENCY_HEADER_NAMES = {'currency', 'cur', 'ccy', 'curr'}
@@ -65,6 +67,12 @@ _SUMMARY_HEADER_KEYWORDS = {
     '% of total spend', 'status', 'remaining', 'limit',
 }
 _FOOTER_LABELS = {'total', 'grand total', 'subtotal', 'sub total', 'end of statement'}
+_MONTH_LOOKUP = {
+    'january': 1, 'jan': 1, 'february': 2, 'feb': 2, 'march': 3, 'mar': 3,
+    'april': 4, 'apr': 4, 'may': 5, 'june': 6, 'jun': 6, 'july': 7, 'jul': 7,
+    'august': 8, 'aug': 8, 'september': 9, 'sep': 9, 'sept': 9,
+    'october': 10, 'oct': 10, 'november': 11, 'nov': 11, 'december': 12, 'dec': 12,
+}
 _DATE_FORMATS = (
     '%Y-%m-%d',
     '%Y/%m/%d',
@@ -72,22 +80,32 @@ _DATE_FORMATS = (
     '%d-%m-%Y',
     '%m/%d/%Y',
     '%m-%d-%Y',
+    '%d/%m/%y',
+    '%d-%m-%y',
+    '%m/%d/%y',
+    '%m-%d-%y',
     '%d %b %Y',
     '%d-%b-%Y',
+    '%d %b %y',
+    '%d-%b-%y',
     '%d %B %Y',
     '%b %d, %Y',
     '%B %d, %Y',
+    '%b %d %Y',
+    '%B %d %Y',
 )
 _PDF_ROW_RE = re.compile(
     r'^(?:\d+\s+)?'
-    r'(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})'
+    r'(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{1,2}[-\s]+[A-Za-z]{3,9}[-\s]+\d{2,4})'
     r'\s+(.+?)\s+'
     r'(?:[₹$€£¥]\s*)?([\d,]+(?:\.\d{1,2})?)'
-    r'(?:\s+([A-Za-z]{3}))?$'
+    r'(?:\s+([A-Za-z]{2,6}))?$'
 )
 
 
 def _decode_text_bytes(raw_bytes: bytes) -> str:
+    if raw_bytes.startswith((b'\xff\xfe', b'\xfe\xff')):
+        return raw_bytes.decode('utf-16')
     try:
         return raw_bytes.decode('utf-8-sig')
     except UnicodeDecodeError:
@@ -139,10 +157,12 @@ def _parse_text_lines_to_rows(text: str, ext: str = '.txt') -> list[list[str]]:
             tokens = mid_text.strip().split(None, 1)
             cat = tokens[0]
             desc = tokens[1] if len(tokens) > 1 else ''
-            row = [d_str, cat, desc, amt_str]
-            if cur_str:
-                row.append(cur_str)
-            rows.append(row)
+            if cur_str and cur_str.upper() in FALLBACK_RATES:
+                rows.append([d_str, cat, desc, amt_str, cur_str.upper()])
+            else:
+                if cur_str:
+                    desc = f"{desc} ({cur_str})" if desc else cur_str
+                rows.append([d_str, cat, desc, amt_str])
         elif re.search(r'(?:amounts?\s+in|currency[:\s]+|(?:amount|total)\s*\()', stripped, re.IGNORECASE):
             rows.append([stripped])
     return rows
@@ -237,6 +257,25 @@ def _detect_document_currency(rows: list[list[str]], supported_rates: dict[str, 
     return None
 
 
+def _detect_document_period(rows: list[list[str]], fallback_dt: datetime) -> tuple[int, int]:
+    for row in rows[:20]:
+        joined = ' '.join(c.strip() for c in row if c and c.strip())
+        if not joined:
+            continue
+        m = re.search(
+            r'\b(January|February|March|April|May|June|July|August|September|October|November|December|'
+            r'Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\s+(20\d{2})\b',
+            joined,
+            re.IGNORECASE,
+        )
+        if m:
+            mon = _MONTH_LOOKUP.get(m.group(1).lower())
+            yr = int(m.group(2))
+            if mon:
+                return mon, yr
+    return fallback_dt.month, fallback_dt.year
+
+
 def _classify_transaction_header(
     row: list[str], supported_rates: dict[str, float]
 ) -> Optional[dict[str, Any]]:
@@ -267,17 +306,34 @@ def _classify_transaction_header(
     has_amt = 'amount' in mapping or 'original_amount' in mapping
     if 'date' in mapping and has_amt:
         return mapping
+    # Also accept item/category tables without a Date column when not a Budget/Actual summary table
+    if has_amt and ('category' in mapping or 'description' in mapping) and not _is_summary_header_row(row):
+        return mapping
     return None
 
 
-def _is_summary_header_row(row: list[str]) -> bool:
-    norm = [c.strip().lower() for c in row if c and c.strip()]
-    if len(norm) < 2:
-        return False
+def _classify_summary_header(row: list[str]) -> Optional[dict[str, Any]]:
+    norm = [c.strip().lower() for c in row]
+    if len([c for c in norm if c]) < 2:
+        return None
     if any(col in _DATE_HEADER_NAMES for col in norm):
-        return False
+        return None
     summary_hits = sum(1 for col in norm if col in _SUMMARY_HEADER_KEYWORDS or col.startswith('%'))
-    return summary_hits >= 2
+    if summary_hits < 2:
+        return None
+    smap: dict[str, int] = {}
+    for idx, col in enumerate(norm):
+        if col in _CATEGORY_HEADER_NAMES and 'category' not in smap:
+            smap['category'] = idx
+        elif 'budget' in col and 'budget' not in smap:
+            smap['budget'] = idx
+        elif 'actual' in col and 'actual' not in smap:
+            smap['actual'] = idx
+    return smap if 'category' in smap and ('budget' in smap or 'actual' in smap) else {'summary_only': 1}
+
+
+def _is_summary_header_row(row: list[str]) -> bool:
+    return _classify_summary_header(row) is not None
 
 
 def _parse_statement_date(date_str: str) -> date:
@@ -295,7 +351,8 @@ def _parse_statement_date(date_str: str) -> date:
 
 def _parse_statement_amount(val: Any) -> float:
     cleaned = str(val or '')
-    cleaned = re.sub(r'\b(?:USD|EUR|GBP|INR|JPY|AUD|CAD|CNY|RS\.?)\b', '', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'/-\s*$', '', cleaned.strip())
+    cleaned = re.sub(r'\b(?:USD|EUR|GBP|INR|JPY|AUD|CAD|CNY|RS\.?|DR)\b', '', cleaned, flags=re.IGNORECASE)
     for sym in ('$', '€', '£', '₹', '¥', ','):
         cleaned = cleaned.replace(sym, '')
     cleaned = cleaned.strip()
@@ -496,24 +553,35 @@ class ExpenseService:
         invalidate_user_cache(user.id)
 
     @staticmethod
-    def import_statement_bytes(
+    def import_statement_with_summary(
         user: User,
         raw_bytes: bytes,
         filename: str = 'import.csv',
-    ) -> tuple[int, list[dict[str, Any]]]:
-        """Parses CSV/TSV/TXT/Excel/Word/PDF statements and returns (imported_count, row_errors)."""
+    ) -> dict[str, Any]:
+        """Parses CSV/TSV/TXT/Excel/Word/PDF statements and imports transactions plus optional summary budgets."""
         rates = get_current_rates()
         row_errors: list[dict[str, Any]] = []
         rows = _extract_rows_from_document(raw_bytes, filename)
         if not rows:
             raise ValueError('Uploaded file contains no readable rows.')
 
+        now_local = local_now(user)
+        today_local = local_today(user)
+        doc_month, doc_year = _detect_document_period(rows, now_local)
+        default_date = (
+            today_local
+            if (doc_month, doc_year) == (today_local.month, today_local.year)
+            else date(doc_year, doc_month, 1)
+        )
         doc_default_currency = _detect_document_currency(rows, rates) or user.currency
         has_any_tx_header = any(_classify_transaction_header(r, rates) is not None for r in rows)
         has_any_structured_row = has_any_tx_header or any(len([c for c in r if c.strip()]) >= 3 for r in rows)
 
         header_map: Optional[dict[str, Any]] = None
-        in_summary_section = False
+        summary_map: Optional[dict[str, Any]] = None
+        summary_budgets: dict[str, float] = {}
+        summary_actuals: list[tuple[str, float]] = []
+        last_valid_date: Optional[date] = None
         imported_count = 0
 
         for idx, row in enumerate(rows):
@@ -524,26 +592,48 @@ class ExpenseService:
             detected_header = _classify_transaction_header(row, rates)
             if detected_header is not None:
                 header_map = detected_header
-                in_summary_section = False
+                summary_map = None
                 continue
 
-            if _is_summary_header_row(row):
-                in_summary_section = True
+            detected_summary = _classify_summary_header(row)
+            if detected_summary is not None:
+                summary_map = detected_summary
                 continue
 
-            if in_summary_section:
+            first_low = row[0].strip().lower() if row and row[0] else ''
+            if summary_map is not None:
+                if any(first_low == f or first_low.startswith(f + ' ') for f in _FOOTER_LABELS):
+                    summary_map = None
+                    continue
+                if 'category' in summary_map:
+                    cat_raw = row[summary_map['category']].strip() if summary_map['category'] < len(row) else ''
+                    if cat_raw and cat_raw.lower() not in _FOOTER_LABELS:
+                        resolved_sum_cat = CategoryTagService.resolve_valid_category(user.id, cat_raw)
+                        b_idx = summary_map.get('budget')
+                        a_idx = summary_map.get('actual')
+                        if b_idx is not None and b_idx < len(row) and row[b_idx].strip():
+                            try:
+                                b_val = _parse_statement_amount(row[b_idx])
+                                if 0 < b_val <= 1_000_000_000.0:
+                                    summary_budgets[resolved_sum_cat] = round_money(
+                                        summary_budgets.get(resolved_sum_cat, 0.0) + b_val
+                                    )
+                            except ValueError:
+                                pass
+                        if a_idx is not None and a_idx < len(row) and row[a_idx].strip():
+                            try:
+                                a_val = _parse_statement_amount(row[a_idx])
+                                if 0 < a_val <= 1_000_000_000.0:
+                                    summary_actuals.append((resolved_sum_cat, a_val))
+                            except ValueError:
+                                pass
                 continue
 
             non_empty = [c.strip() for c in row if c and c.strip()]
-            first_low = row[0].strip().lower() if row and row[0] else ''
-
-            # Skip title banners, section headings ("Transactions"), PDF headers, and "TOTAL" summary lines
             if header_map is None and has_any_tx_header:
                 continue
             if len(non_empty) == 1 and has_any_structured_row:
-                # Single-cell lines inside multi-section docs (e.g., page headers / section labels)
                 if not _PDF_ROW_RE.match(non_empty[0]) and first_low not in _FOOTER_LABELS:
-                    # Preserve single-cell lines only when file is pure headerless malformed CSV
                     if has_any_tx_header or any(
                         tok in non_empty[0].lower()
                         for tok in ('report', 'ledger', 'generated on', 'page ', 'transactions', 'summary', 'amount (')
@@ -557,7 +647,7 @@ class ExpenseService:
 
             try:
                 if header_map is not None:
-                    date_idx = header_map['date']
+                    date_idx = header_map.get('date')
                     cat_idx = header_map.get('category')
                     desc_idx = header_map.get('description')
                     orig_amt_idx = header_map.get('original_amount')
@@ -566,7 +656,7 @@ class ExpenseService:
                     cur_idx = header_map.get('currency')
                     pm_idx = header_map.get('payment_method')
 
-                    date_str = row[date_idx].strip() if date_idx < len(row) else ''
+                    date_str = row[date_idx].strip() if date_idx is not None and date_idx < len(row) else ''
                     category = row[cat_idx].strip() if cat_idx is not None and cat_idx < len(row) else 'Others'
                     desc = row[desc_idx].strip() if desc_idx is not None and desc_idx < len(row) else ''
                     payment_method = row[pm_idx].strip() if pm_idx is not None and pm_idx < len(row) else ''
@@ -579,22 +669,26 @@ class ExpenseService:
                     elif amt_idx is not None and amt_idx < len(row):
                         raw_amt = row[amt_idx]
 
-                    # Skip pure credit/deposit bank rows cleanly when Debit/Amount is empty and Credit > 0
-                    if (raw_amt is None or not str(raw_amt).strip()) and credit_idx is not None and credit_idx < len(row):
+                    raw_amt_str = str(raw_amt or '').strip()
+                    if (not raw_amt_str or raw_amt_str in {'-', '—', 'N/A', 'nil'}) and credit_idx is not None and credit_idx < len(row):
                         if row[credit_idx].strip():
                             continue
+                    if re.search(r'\bCR\s*$', raw_amt_str, re.IGNORECASE):
+                        continue
 
-                    if not date_str:
-                        raise ValueError('Missing date')
-                    if raw_amt is None or not str(raw_amt).strip():
+                    if not raw_amt_str:
                         raise ValueError('Missing amount')
 
-                    original_amount = _parse_statement_amount(raw_amt)
+                    original_amount = _parse_statement_amount(raw_amt_str)
                     expense_currency = (
                         row[cur_idx].strip().upper()
                         if cur_idx is not None and cur_idx < len(row) and row[cur_idx].strip()
                         else (header_map.get('currency_hint') or doc_default_currency)
                     )
+                    if date_str:
+                        expense_date = _parse_statement_date(date_str)
+                    else:
+                        expense_date = last_valid_date or default_date
                 else:
                     if len(row) < 3:
                         raise ValueError('Expected at least 3 columns (Date, Category, Amount)')
@@ -611,13 +705,14 @@ class ExpenseService:
                         if len(row) >= 5 and row[4].strip()
                         else doc_default_currency
                     )
+                    expense_date = _parse_statement_date(date_str)
 
                 if original_amount <= 0 or original_amount > 1_000_000_000.0:
                     raise ValueError('Amount must be greater than zero and up to 1,000,000,000')
                 if expense_currency not in rates:
                     raise ValueError(f"Unsupported currency '{expense_currency}'")
 
-                expense_date = _parse_statement_date(date_str)
+                last_valid_date = expense_date
                 resolved_category = CategoryTagService.resolve_valid_category(user.id, category)
                 entry_rate = float(rates.get(expense_currency, 1.0))
                 base_usd = convert_to_usd(original_amount, expense_currency, rates)
@@ -642,10 +737,59 @@ class ExpenseService:
                     row_errors.append({'row': row_num, 'reason': str(row_exc)})
                 continue
 
+        # Summary-only fallback: if no explicit Transactions rows existed, import Actual > 0 summary items
+        if imported_count == 0 and summary_actuals and doc_default_currency in rates:
+            entry_rate = float(rates.get(doc_default_currency, 1.0))
+            for sum_cat, sum_amt in summary_actuals:
+                base_usd = convert_to_usd(sum_amt, doc_default_currency, rates)
+                converted_user = convert_from_usd(base_usd, user.currency, rates)
+                db.session.add(
+                    Expense(
+                        original_amount=sum_amt,
+                        currency=doc_default_currency,
+                        exchange_rate=entry_rate,
+                        base_amount_usd=base_usd,
+                        amount=converted_user,
+                        category=sum_cat,
+                        description=f"Imported report actual ({sum_cat})",
+                        date=default_date,
+                        user_id=user.id,
+                    )
+                )
+                imported_count += 1
+
         db.session.commit()
-        if imported_count > 0:
+
+        imported_budgets = 0
+        if summary_budgets and doc_default_currency in rates:
+            for b_cat, b_limit in summary_budgets.items():
+                BudgetService.set_budget(
+                    user,
+                    category=b_cat,
+                    limit=b_limit,
+                    currency=doc_default_currency,
+                    month=doc_month,
+                    year=doc_year,
+                )
+                imported_budgets += 1
+
+        if imported_count > 0 or imported_budgets > 0:
             invalidate_user_cache(user.id)
-        return imported_count, row_errors
+        return {
+            'imported_expenses': imported_count,
+            'imported_budgets': imported_budgets,
+            'errors': row_errors,
+        }
+
+    @staticmethod
+    def import_statement_bytes(
+        user: User,
+        raw_bytes: bytes,
+        filename: str = 'import.csv',
+    ) -> tuple[int, list[dict[str, Any]]]:
+        """Parses CSV/TSV/TXT/Excel/Word/PDF statements and returns (imported_count, row_errors)."""
+        result = ExpenseService.import_statement_with_summary(user, raw_bytes, filename=filename)
+        return int(result['imported_expenses']), list(result['errors'])
 
     @staticmethod
     def import_csv_bytes(user: User, raw_bytes: bytes) -> tuple[int, list[dict[str, Any]]]:

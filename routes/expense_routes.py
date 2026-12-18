@@ -253,21 +253,34 @@ def import_csv():
 
     try:
         raw_bytes = file.stream.read()
-        imported_count, row_errors = ExpenseService.import_statement_bytes(current_user, raw_bytes, filename)
+        result = ExpenseService.import_statement_with_summary(current_user, raw_bytes, filename)
+        imported_count = int(result['imported_expenses'])
+        imported_budgets = int(result['imported_budgets'])
+        row_errors = list(result['errors'])
         if request.headers.get('Accept') == 'application/json':
-            return jsonify({'imported_count': imported_count, 'errors': row_errors}), 200
+            return jsonify({
+                'imported_count': imported_count,
+                'imported_budgets': imported_budgets,
+                'errors': row_errors,
+            }), 200
         if row_errors:
             session['csv_import_errors'] = [
                 {'row': err['row'], 'reason': str(err['reason'])[:160]}
                 for err in row_errors[:25]
             ]
 
-        if imported_count > 0 and row_errors:
-            flash(f'Imported {imported_count} entries with {len(row_errors)} skipped row(s). See report below.', 'warning')
-        elif imported_count > 0:
-            flash(f'Successfully imported {imported_count} expense entries!', 'success')
+        parts = []
+        if imported_count > 0:
+            parts.append(f'{imported_count} expense {"entry" if imported_count == 1 else "entries"}')
+        if imported_budgets > 0:
+            parts.append(f'{imported_budgets} category budget{"s" if imported_budgets != 1 else ""}')
+
+        if parts and row_errors:
+            flash(f"Imported {' and '.join(parts)} with {len(row_errors)} skipped row(s). See report below.", 'warning')
+        elif parts:
+            flash(f"Successfully imported {' and '.join(parts)}!", 'success')
         else:
-            flash('No valid expense rows found in the uploaded file. Check the report below.', 'danger')
+            flash('No valid expense or budget rows found in the uploaded file. Check the report below.', 'danger')
     except Exception as e:
         flash(f'Failed to import file: {str(e)}', 'danger')
 

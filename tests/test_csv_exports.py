@@ -131,7 +131,42 @@ def test_multiformat_statement_imports_report_csv_excel_word_and_pdf(app, client
     assert r_csv.status_code == 200
     j_csv = r_csv.get_json()
     assert j_csv['imported_count'] == 1
+    assert j_csv['imported_budgets'] == 2
     assert j_csv['errors'] == []
+
+    # 1b. Summary-only report (no Transactions table) + short dates/UTF-16/no-date items
+    summary_only_csv = (
+        "Monthly Expense Report - November 2026 (amounts in INR)\n\n"
+        "Category,Budget,Actual,Difference,% of Total Spend,Status\n"
+        "Travel & Transport,3000,950,2050,100.0%,Within budget\n"
+        "TOTAL,3000,950,2050,100.0%,Within budget\n"
+    ).encode('utf-16')
+    r_sum = client.post(
+        '/expenses/import/csv',
+        data={'file': (io.BytesIO(summary_only_csv), 'summary_nov.csv')},
+        headers={'Accept': 'application/json'},
+        content_type='multipart/form-data',
+    )
+    assert r_sum.status_code == 200
+    assert r_sum.get_json()['imported_count'] == 1
+    assert r_sum.get_json()['imported_budgets'] == 1
+    assert r_sum.get_json()['errors'] == []
+
+    # 1c. No-date Item/Price table + grouped short-date statement rows
+    nodate_csv = (
+        "Item,Category,Cost,Currency\n"
+        "Team Coffee,Food & Groceries,450,INR\n"
+        "Desk Lamp,Shopping,1200,INR\n"
+    ).encode('utf-8')
+    r_nd = client.post(
+        '/expenses/import/csv',
+        data={'file': (io.BytesIO(nodate_csv), 'items.csv')},
+        headers={'Accept': 'application/json'},
+        content_type='multipart/form-data',
+    )
+    assert r_nd.status_code == 200
+    assert r_nd.get_json()['imported_count'] == 2
+    assert r_nd.get_json()['errors'] == []
 
     # 2. Excel (.xlsx) import with banner, native date cell, and Debit/Credit columns
     wb = Workbook()
@@ -182,7 +217,7 @@ def test_multiformat_statement_imports_report_csv_excel_word_and_pdf(app, client
         content_type='multipart/form-data',
     )
     assert r_pdf.status_code == 200
-    assert r_pdf.get_json()['imported_count'] == 3
+    assert r_pdf.get_json()['imported_count'] == 6
     assert r_pdf.get_json()['errors'] == []
 
     # 5. Unsupported extension rejected cleanly
@@ -195,12 +230,19 @@ def test_multiformat_statement_imports_report_csv_excel_word_and_pdf(app, client
     assert bad_ext.status_code == 200
     assert b'Unsupported file format' in bad_ext.data
 
+    from models.budget import Budget
+
     with app.app_context():
         exps = Expense.query.filter_by(user_id=user.id).order_by(Expense.id.asc()).all()
+        assert len(exps) == 12
         assert exps[0].category == 'Food'
         assert exps[0].currency == 'INR'
         assert exps[0].original_amount == 1850.0
         assert 'UPI' in exps[0].description
         assert exps[1].category == 'Travel'
-        assert exps[2].category == 'Shopping'
-        assert exps[2].currency == 'EUR'
+        assert exps[1].original_amount == 950.0
+        assert exps[4].category == 'Travel'
+        assert exps[5].category == 'Shopping'
+        assert exps[5].currency == 'EUR'
+        dec_budgets = Budget.query.filter_by(user_id=user.id, month=12, year=2026).all()
+        assert len(dec_budgets) == 2
